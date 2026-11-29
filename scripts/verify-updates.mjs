@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { createWebServer } from './serve-web.mjs';
+import { initialState } from '../src/core/state.ts';
+import { APP_VERSION, STORAGE_KEY } from '../src/constants/appConfig.ts';
+import { RELEASE_SOURCE, UPDATE_CONFIG } from '../src/updates/config.ts';
+import { VERIFY_TIMEOUTS } from './verification-config.mjs';
+
+const web = process.env.CHIEF_VERIFY_URL ? null : createWebServer();
+if (web) await new Promise(resolve => web.listen(0, '127.0.0.1', resolve));
+const origin = process.env.CHIEF_VERIFY_URL || `http://127.0.0.1:${web.address().port}`;
+const screenshotDir = new URL('../release/updates/', import.meta.url);
+await fs.mkdir(screenshotDir, { recursive: true });
+const browser = await chromium.launch({ headless: true });
+const errors = [], report = [];
+const futureVersion = '9.0.0';
+const futureAsset = `${UPDATE_CONFIG.apkPrefix}-${futureVersion}${UPDATE_CONFIG.apkSuffix}`;
+const fixture = version => ({ tag_name: `v${version}`, name: `Ankita ${version}`, draft: false, prerelease: false, html_url: `${RELEASE_SOURCE.web}/releases/tag/v${version}`, published_at: '2026-11-05T11:32:52Z', body: 'A calmer workspace.\n\nYour chats stay with you.', assets: version === futureVersion ? [{ name: futureAsset, browser_download_url: `${RELEASE_SOURCE.web}/releases/download/v${version}/${futureAsset}`, size: 60_000_000, digest: `sha256:${'a'.repeat(64)}`, state: 'uploaded' }] : [] });
+let responseMode = 'available', calls = 0, releaseDelayed;
+try {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const state = initialState();
+  state.onboardingDone = true;
+  state.settings.name = 'Alex';
+  state.updates.lastSeenVersion = '2.0.0';
+  state.providers = [{ id: 'preview', name: 'Preview provider', kind: 'openai', baseUrl: 'http://127.0.0.1:1/v1', model: 'preview-model', keyRequired: false }];
+  state.activeProviderId = 'preview';
+  await context.addInitScript(({ state, key }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(state)); }, { state, key: STORAGE_KEY });
+  await context.route(RELEASE_SOURCE.api, async route => {
+    calls++;
+    assert.equal(route.request().headers().authorization, undefined);
+    assert.equal(route.request().headers().cookie, undefined);
+    if (responseMode === 'delayed') await new Promise(resolve => { releaseDelayed = resolve; });
+    if (responseMode === 'offline') { await route.abort('internetdisconnected'); return; }
+    await route.fulfill({ status: responseMode === 'limited' ? 429 : 200, contentType: 'application/json', body: responseMode === 'limited' ? 'private remote error' : JSON.stringify(fixture(responseMode === 'current' ? APP_VERSION : futureVersion)) }).catch(() => {});
+  });
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(VERIFY_TIMEOUTS.interactionMs);
+  page.setDefaultNavigationTimeout(VERIFY_TIMEOUTS.developmentMs);
+  const button = name => page.getByRole('button', { name, exact: true });
+  const openSettings = async () => { if (await button('Conversations').count()) await button('Conversations').click(); await button('Settings').click(); };
+  const shot = async name => { await page.waitForTimeout(VERIFY_TIMEOUTS.visualSettleMs); await page.screenshot({ path: fileURLToPath(new URL(`${name}.png`, screenshotDir)) }); };
+  const fits = async label => {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${label}: horizontal overflow`);
+    const viewport = page.viewportSize();
+    const outside = await page.getByRole('main').getByRole('button').evaluateAll((buttons, width) => buttons.filter(button => { const box = button.getBoundingClientRect(); return box.width > 0 && (box.left < -1 || box.right > width + 1); }).map(button => button.getAttribute('aria-label')), viewport.width);
+    assert.deepEqual(outside, [], `${label}: controls stay within viewport`);
+  };
+  await page.goto(origin);
+  await button('See what’s new').waitFor({ timeout: VERIFY_TIMEOUTS.developmentMs });
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep this draft while I explore');
+  await button('See what’s new').click();
+  await page.getByText('Here’s what changed since 2.0.0.', { exact: true }).waitFor();
+  for (const version of [APP_VERSION, '2.1.1', '2.1.0']) await page.getByText(`VERSION ${version}`, { exact: true }).waitFor();
+  await shot('whats-new-phone');
+  await button('Got it, let’s go').click();
+  assert.equal(await button('See what’s new').count(), 0);
+  assert.equal(await page.getByRole('textbox', { name: 'Message', exact: true }).inputValue(), 'Keep this draft while I explore');
+  await openSettings();
+  await button('App updates').click();
+  await page.getByText('A fresh version is here', { exact: true }).waitFor();
+  assert.equal(calls, 1, 'Opening Settings does not create duplicate checks');
+  const checkBox = await button('Check for updates').boundingBox();
+  assert.ok(checkBox.height >= 44, 'Update button has a phone-sized touch target');
+  await button('Show release details').click();
+  await page.getByText('A calmer workspace.\n\nYour chats stay with you.', { exact: true }).waitFor();
+  await button('Hide release details').click();
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1440, height: 960 }]) {
+    await page.setViewportSize(viewport);
+    await fits(`Updates ${viewport.width}`);
+    await page.getByText('A fresh version is here', { exact: true }).scrollIntoViewIfNeeded();
+    await shot(`updates-${viewport.width}`);
+    await button('Back').click(); await button('What’s new').click();
+    await fits(`What’s new ${viewport.width}`);
+    await shot(`notes-${viewport.width}`);
+    await button('Back').click(); await button('App updates').click();
+  }
+  const auto = page.getByRole('switch', { name: 'Automatic update checks', exact: true });
+  await auto.click();
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).updates.automaticChecks === false, STORAGE_KEY);
+  const beforeReload = calls;
+  await page.reload();
+  await button('New conversation').or(button('Start a new chat')).first().waitFor();
+  assert.equal(await button('See what’s new').count(), 0, 'Acknowledgement survives reload');
+  await openSettings(); await button('App updates').click();
+  assert.equal(calls, beforeReload, 'Opt-out survives reload and stops automatic network checks');
+  responseMode = 'current';
+  await button('Check for updates').click();
+  await page.getByText('You’re up to date', { exact: true }).waitFor();
+  responseMode = 'limited';
+  await button('Check for updates').click();
+  await page.getByText('The release service is busy. Try checking again later.', { exact: true }).waitFor();
+  assert.equal(await page.getByText('private remote error', { exact: true }).count(), 0);
+  responseMode = 'delayed';
+  await button('Check for updates').click();
+  await button('Cancel update check').waitFor();
+  assert.equal(await button('Checking for updates').isDisabled(), true);
+  await button('Cancel update check').click();
+  await button('Cancel update check').waitFor({ state: 'hidden' });
+  releaseDelayed?.();
+  responseMode = 'offline';
+  await button('Check for updates').click();
+  await page.getByText('Could not check for updates. Check your connection and try again.', { exact: true }).waitFor();
+  await button('What’s new').click();
+  assert.equal(await page.getByText('Could not check for updates. Check your connection and try again.', { exact: true }).count(), 0, 'Offline release checks do not turn local release notes into an error screen');
+  await button('Back').click(); await button('App updates').click();
+  responseMode = 'available';
+  await button('Check for updates').click();
+  await page.getByText('A fresh version is here', { exact: true }).waitFor();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await button('Back').click(); await button('Appearance').click();
+  await button('Use light theme').click();
+  await page.getByRole('switch', { name: 'Larger text', exact: true }).click();
+  await button('Back').click(); await button('What’s new').click();
+  await fits('Light theme and larger text'); await shot('notes-light-large-320');
+  assert.deepEqual(errors, [], 'No runtime errors');
+  report.push('320/390/768/1440 layouts; skipped-version introduction; persistence; drafts; opt-out; automatic/manual checks; rate limits; cancellation; offline/retry; light/dark and larger text.');
+  console.log(`UPDATES_UI_OK: ${report.join(' ')}`);
+  if (process.env.CHIEF_VERIFY_LIVE_RELEASE === '1') {
+    const live = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const liveState = initialState(); liveState.onboardingDone = true; liveState.updates.automaticChecks = false; liveState.updates.lastSeenVersion = APP_VERSION;
+    await live.addInitScript(({ state, key }) => localStorage.setItem(key, JSON.stringify(state)), { state: liveState, key: STORAGE_KEY });
+    const livePage = await live.newPage();
+    livePage.setDefaultTimeout(VERIFY_TIMEOUTS.interactionMs); livePage.setDefaultNavigationTimeout(VERIFY_TIMEOUTS.developmentMs);
+    livePage.on('pageerror', error => errors.push(error.message));
+    await livePage.goto(origin);
+    await livePage.getByRole('button', { name: 'Conversations', exact: true }).click();
+    await livePage.getByRole('button', { name: 'Settings', exact: true }).click();
+    await livePage.getByRole('button', { name: 'App updates', exact: true }).click();
+    const response = livePage.waitForResponse(RELEASE_SOURCE.api);
+    await livePage.getByRole('button', { name: 'Check for updates', exact: true }).click();
+    const received = await response;
+    assert.equal(received.status(), 200, 'Public release feed responds to the actual browser');
+    const published = await received.json();
+    const publishedVersion = published.tag_name.slice(1);
+    await livePage.getByText(`Latest published · ${publishedVersion}`, { exact: true }).waitFor();
+    assert.equal(await livePage.getByRole('alert').count(), 0);
+    assert.deepEqual(errors, []);
+    await livePage.screenshot({ path: fileURLToPath(new URL('live-public-release.png', screenshotDir)) });
+    console.log(`UPDATES_LIVE_RELEASE_OK: installed=${APP_VERSION} published=${publishedVersion} HTTP=${received.status()}`);
+    await live.close();
+  }
+} catch (error) {
+  for (const context of browser.contexts()) for (const page of context.pages()) { await page.screenshot({ path: fileURLToPath(new URL('failure.png', screenshotDir)) }).catch(() => {}); console.error(await page.locator('body').innerText().catch(() => 'No page')); }
+  throw error;
+} finally {
+  releaseDelayed?.();
+  await browser.close();
+  if (web) { web.closeAllConnections(); await new Promise(resolve => web.close(resolve)); }
+}

@@ -51,7 +51,8 @@ const button = title => page.getByRole('button', { name: title, exact: true });
 // Assistant management is reached through the sidebar's single Settings entry.
 const goTo = async title => {
   if (!await page.getByRole('main').getByText('Settings', { exact: true }).count()) {
-    if (await button('Conversations').count()) await button('Conversations').click();
+    await button('Conversations').waitFor();
+    await button('Conversations').click();
     await button('Settings').click();
     await button('Close sidebar').waitFor({ state: 'hidden' });
   }

@@ -1,0 +1,17 @@
+{
+  "moduleName": "AnkitaUpdater",
+  "progressEvent": "progress",
+  "repository": "akyourowngames/ankita-mobile",
+  "apkSuffix": "-android.apk",
+  "redirectHosts": ["release-assets.githubusercontent.com", "objects.githubusercontent.com"],
+  "maxApkBytes": 268435456,
+  "maxCacheBytes": 536870912,
+  "connectTimeoutMs": 15000,
+  "readTimeoutMs": 20000,
+  "downloadTimeoutMs": 600000,
+  "progressIntervalMs": 250,
+  "retentionMs": 86400000,
+  "bufferBytes": 65536,
+  "maxRedirects": 3,
+  "cacheDirectory": "verified-updates"
+}

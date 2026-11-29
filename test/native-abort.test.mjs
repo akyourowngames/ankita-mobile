@@ -8,6 +8,9 @@ import { abortable } from '../src/api/abortable.ts';
 import { installAbortSignalCompatibility } from '../src/runtime/abortSignal.ts';
 import { probeModel } from '../src/api/modelProbe.ts';
 import { createStateWriter } from '../src/storage/stateWriter.ts';
+import { checkForUpdate } from '../src/updates/releases.ts';
+import { RELEASE_SOURCE } from '../src/updates/config.ts';
+import { APP_VERSION } from '../src/constants/appConfig.ts';
 
 const require = createRequire(import.meta.url);
 // This is the exact AbortController module installed by React Native's setUpXHR.
@@ -117,6 +120,42 @@ test('native signals permit durable assistant changes and reject a stopped mutat
   const stopped = new native.AbortController(); stopped.abort();
   await assert.rejects(writer.commit(() => ({ fixture: 'must not save' }), stopped.signal), { name: 'AbortError' });
   assert.deepEqual(persisted, state);
+});
+
+test('native update checks read the release over real HTTP without credentials', async t => {
+  const previousController = globalThis.AbortController;
+  globalThis.AbortController = native.AbortController;
+  t.after(() => { globalThis.AbortController = previousController; });
+  let requests = 0;
+  const server = http.createServer((req, res) => {
+    requests++;
+    assert.equal(req.headers.authorization, undefined);
+    assert.equal(req.headers.cookie, undefined);
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ tag_name: `v${APP_VERSION}`, name: 'Native release fixture', draft: false, prerelease: false, html_url: `${RELEASE_SOURCE.web}/releases/tag/v${APP_VERSION}`, published_at: '2026-11-05T11:32:52Z', body: 'Native update check.', assets: [] }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); return new Promise(resolve => server.close(resolve)); });
+  const result = await checkForUpdate((url, options) => {
+    assert.equal(url, RELEASE_SOURCE.api);
+    assert.ok(options.signal instanceof native.AbortSignal);
+    return nativeHTTP(`http://127.0.0.1:${server.address().port}`, options);
+  }, new native.AbortController().signal);
+  assert.equal(result.status, 'current');
+  assert.equal(requests, 1);
+  console.log('ANDROID_UPDATE_HTTP_OK requests=' + requests);
+});
+
+test('native update cancellation settles even before response headers', async t => {
+  const previousController = globalThis.AbortController;
+  globalThis.AbortController = native.AbortController;
+  t.after(() => { globalThis.AbortController = previousController; });
+  const controller = new native.AbortController();
+  let requestedSignal;
+  const pending = checkForUpdate((_url, options) => { requestedSignal = options.signal; return new Promise(() => {}); }, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(requestedSignal.aborted, true);
 });
 
 test('the app installs native cancellation compatibility before importing app screens', () => {

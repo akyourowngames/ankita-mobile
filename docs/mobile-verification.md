@@ -1,5 +1,19 @@
 # Mobile verification ledger
 
+## 2.2.0 update discovery and release introductions — in progress, 2026-11-05
+
+- Baseline was clean at `cd34387`, published Android 2.1.1. There was no runtime update checker or seen-release tracking. Baseline typecheck and 13 focused tests passed; existing responsive navigation checks passed at 320/390/768/1440 widths.
+- Added `src/updates` release configuration, strict stable-version/URL/APK metadata validation, bounded credential-free fetch, lifecycle checking and persistent preferences. Added Settings update/release-note screens and a dismissible, non-blocking chat introduction. Existing users retain their records; unknown last-seen versions are not fabricated.
+- Initial new unit entry failed because the update modules were absent. After implementation, 30 targeted tests pass across update, mobile state, metadata sync, tokens, assistant privacy and storage transaction files; typecheck passes.
+- The development browser acceptance prints `UPDATES_UI_OK` for 320/390/768/1440 widths, light/dark, larger text, skipped releases, acknowledgement persistence, retained drafts, opt-out, manual checks, rate limits, cancellation and offline recovery. It uses intercepted public-release fixtures; no real APK is downloaded or installed.
+- Live public-feed verification prints `UPDATES_LIVE_RELEASE_OK: installed=2.2.0 published=2.1.1 HTTP=200`. The actual browser displays the published version without offering a downgrade. No account credentials are used.
+- Reproduced a new integration bug: after a failed network check, local What’s new incorrectly displayed the network error (`1 !== 0`). Separated preference-save errors from network errors; the same browser assertion now passes. A cold Metro navigation initially exceeded the interaction deadline; only navigation now uses the existing development startup budget.
+- Existing development acceptance prints `MOBILE_UI_OK` with 15 real HTTP generation requests and `MOBILE_PHONE_LAYOUT_OK` for 320/390/1280 widths, a 240-message conversation (14 mounted replies), retained drafts and reduced motion. No unexpected console/animation/pointer warnings. Update screenshots are under `release/updates`; existing mobile verifier screenshots were refreshed as well.
+- Runtime, package, Expo and Gradle versions are now 2.2.0 / native build 7. No dependency or installation-permission change has been made in this phase.
+- Production web export passed with 575 modules. Production acceptance prints `UPDATES_UI_OK`, `UPDATES_LIVE_RELEASE_OK: installed=2.2.0 published=2.1.1 HTTP=200` and `REDESIGN_OK` for the same responsive update paths plus the existing navigation, drafts, model selection and tool-detail workflows.
+- Full serial suite passed 223/223 with zero failures, cancellations or skips in 33062.9592 ms. The added native-runtime tests print `ANDROID_UPDATE_HTTP_OK requests=1` and cover cancellation before response headers. They execute the installed React Native controller with a Node HTTP adapter, not Expo’s Android bridge on a device.
+- Remaining: Android-native download/verification/confirmed installation, physical-device upgrade, wider workspace redesign and useful new workflows. This is a partial upgrade milestone, not a completed release or the requested sustained-refinement goal.
+
 ## Android 2.1.1 publication, 2026-11-05
 
 - The provider fixes below ship as version 2.1.1, Android version code 6. Expo metadata, package metadata, the lockfile, runtime version and native Gradle version are synchronized. A new regression first failed against the old native version and then passed after synchronization.

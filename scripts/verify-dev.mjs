@@ -19,7 +19,7 @@ try {
     if (Date.now() - start > START_TIMEOUT_MS) throw new Error('Expo readiness deadline exceeded');
     await new Promise(resolve => setTimeout(resolve, PROBE_MS));
   }
-  for (const script of ['scripts/verify-mobile.mjs', 'scripts/verify-assistant.mjs']) {
+  for (const script of ['scripts/verify-mobile.mjs', 'scripts/verify-assistant.mjs', 'scripts/verify-computer-ui.mjs']) {
     const verify = spawn(process.execPath, [script], { env: { ...process.env, CHIEF_VERIFY_URL: origin }, stdio: 'inherit' });
     const code = await new Promise((resolve, reject) => { verify.on('exit', resolve); verify.on('error', reject); });
     if (code !== 0) throw new Error(`Development UI verification failed: ${script}`);

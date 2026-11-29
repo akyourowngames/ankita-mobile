@@ -18,6 +18,20 @@ Open the address printed by the server (default: `http://127.0.0.1:4173`) and ke
 
 The preview relay runs only on this computer and requires an app same-origin session. Provider, public-research and paired-companion traffic use separate routes. Do not expose the preview server publicly. Native requests go directly to configured services.
 
+## App updates and what changed
+
+The next mobile build (2.2.0) adds **Settings → App updates** and **What’s new**. Automatic checks look at this app’s public GitHub release feed when you launch it and, after a six-hour interval, when you return. Switch them off to check manually. Checks do not send conversations, documents, provider keys or cookies. Offline checks leave chats and bundled release notes usable.
+
+What’s new shows changes since the version you last acknowledged; older installations with no recorded version get an introduction to the current version rather than an invented upgrade history. **Got it, let’s go** saves the acknowledgement. Dismissing the small chat notice hides it for the current session, and the notes remain in Settings.
+
+The update screen currently opens the verified release page; it does not silently install an APK or reload an active conversation. In-app Android downloading and OS-confirmed installation are still being built. The browser preview checks the Android release feed, not browser or iOS deployment updates. The currently published Android download below remains 2.1.1 until a new signed build is delivered.
+
+## Find things and plan your day
+
+Tap the search icon in chat, Settings or Assistant (or press **Ctrl / ⌘ K**) to find conversations, tasks, library items, memories and finished outputs together. Search runs on this device; it does not call an AI provider. Choose a result to open that record, or use a quick action to start a task, note or conversation. Arrow keys and Enter work with a keyboard, and Escape returns to where you were.
+
+**Settings → Assistant** now brings upcoming tasks forward, with quick task/note capture and completion. The workspace uses two columns when there is enough room and a single scrollable column on phones. Tasks are grouped into Overdue, Today, Upcoming and No date; completed items stay in their own list. Task dates alone do not schedule a notification—native phone reminders remain a separate, explicit action.
+
 ## Set up the assistant
 
 1. Open **Settings → AI providers**. Use **Kilo AI Gateway** or another OpenAI-compatible/Anthropic endpoint, key and tool-capable model. Find models, select one, then use **Test selected model** to check actual generation and native tool calling. Discovery alone does not prove access; free routes still have upstream limits.

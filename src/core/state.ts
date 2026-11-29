@@ -5,6 +5,7 @@ import { restoreToolReceipts, identity } from '../assistant/validation.ts';
 import { ASSISTANT_LIMITS } from '../assistant/config.ts';
 import type { AssistantState, ToolReceipt } from '../assistant/types.ts';
 import { emptyWorkState, restoreWorkState, type WorkState } from '../work/records.ts';
+import { DEFAULT_UPDATE_PREFERENCES, restoreUpdatePreferences, type UpdatePreferences } from '../updates/releases.ts';
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type Accent = 'lavender' | 'blue' | 'sage' | 'amber';
@@ -23,14 +24,14 @@ export function teammateOwnsChat(state: AppState, teammateId: string, chatId: st
 export type Message = { id: string; role: 'user' | 'assistant'; content: string; status: 'complete' | 'streaming' | 'stopped' | 'error'; error?: string; activity?: string; tools?: ToolReceipt[]; fileIds?: string[]; workId?: string; memoryIds?: string[] };
 export type Conversation = { id: string; title: string; createdAt: number; updatedAt: number; providerId?: string; model?: string; teammateId?: string; pinned: boolean; messages: Message[] };
 export type Settings = { name: string; theme: ThemeMode; accent: Accent; textSize: 'standard' | 'large'; systemPrompt: string };
-export type AppState = { version: number; onboardingDone: boolean; settings: Settings; providers: Provider[]; activeProviderId: string | null; conversations: Conversation[]; teammates: Teammate[]; activeTeammateId: string; integrations: IntegrationConfig; assistant: AssistantState; work: WorkState };
+export type AppState = { version: number; onboardingDone: boolean; settings: Settings; providers: Provider[]; activeProviderId: string | null; conversations: Conversation[]; teammates: Teammate[]; activeTeammateId: string; integrations: IntegrationConfig; assistant: AssistantState; work: WorkState; updates: UpdatePreferences };
 export const TITLE_LIMIT = 48; // Characters: compact conversation list title derived from first user message.
 const ALLOWED_THEMES = ['dark', 'light', 'system'];
 const ALLOWED_ACCENTS = ['lavender', 'blue', 'sage', 'amber'];
 const MESSAGE_STATUSES = ['complete', 'streaming', 'stopped', 'error'];
 
 export function initialState(): AppState {
-  return { version: DATA_VERSION, onboardingDone: false, settings: { name: '', theme: 'dark', accent: 'lavender', textSize: 'standard', systemPrompt: DEFAULT_SYSTEM_PROMPT }, providers: [], activeProviderId: null, conversations: [], teammates: [{ id: CHIEF_ID, name: 'Chief', description: 'Your personal assistant', instructions: '', providerId: null, model: '' }], activeTeammateId: CHIEF_ID, integrations: { enabled: false, userId: makeId(), toolkits: [] }, assistant: emptyAssistantState(), work: emptyWorkState() };
+  return { version: DATA_VERSION, onboardingDone: false, settings: { name: '', theme: 'dark', accent: 'lavender', textSize: 'standard', systemPrompt: DEFAULT_SYSTEM_PROMPT }, providers: [], activeProviderId: null, conversations: [], teammates: [{ id: CHIEF_ID, name: 'Chief', description: 'Your personal assistant', instructions: '', providerId: null, model: '' }], activeTeammateId: CHIEF_ID, integrations: { enabled: false, userId: makeId(), toolkits: [] }, assistant: emptyAssistantState(), work: emptyWorkState(), updates: { ...DEFAULT_UPDATE_PREFERENCES } };
 }
 export function makeId(): string { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`; }
 export function newConversation(id = makeId()): Conversation {
@@ -45,7 +46,7 @@ export function exportConversation(chat: Conversation, assistantName = 'Chief'):
 export function restoreState(raw: string): AppState {
   try {
     const data = JSON.parse(raw);
-    const defaults = { ...initialState(), work: restoreWorkState(data.work) };
+    const defaults = { ...initialState(), work: restoreWorkState(data.work), updates: restoreUpdatePreferences(data.updates) };
     if (data.version !== DATA_VERSION || typeof data.onboardingDone !== 'boolean' || !Array.isArray(data.providers) || !Array.isArray(data.conversations) || !data.settings) throw new Error();
     const s = data.settings;
     if (typeof s.name !== 'string' || !ALLOWED_THEMES.includes(s.theme) || !ALLOWED_ACCENTS.includes(s.accent) || !['standard', 'large'].includes(s.textSize) || typeof s.systemPrompt !== 'string') throw new Error();
