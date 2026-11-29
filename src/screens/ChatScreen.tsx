@@ -159,7 +159,7 @@ export function ChatScreen() {
     const text = draft, selected = fileIds; setDraft(''); setFiles([]); following.current = true; setAway(false); Keyboard.dismiss(); void app.send(text, false, selected);
   };
   return (
-    <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={METRICS.keyboardOffset}>
+    <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={METRICS.keyboardOffset}>
       <View style={s.chatHeader}>
         {!navigation.wide && <IconButton name="menu-outline" label="Conversations" onPress={navigation.open} />}
         <View style={s.chatIdentity}>

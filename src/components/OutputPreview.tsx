@@ -16,10 +16,12 @@ import { OutputEditor } from './OutputEditor';
 import { Button, Header, Icon, IconButton, useUI } from './UI';
 
 const clock = { id: makeId, now: Date.now };
+const KIND_LABEL: Record<string, string> = { document: 'Document', table: 'Table', checklist: 'Checklist', calendar: 'Calendar', code: 'Code' };
 const local = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   content: { padding: SPACING.lg, gap: SPACING.lg, width: '100%', maxWidth: METRICS.contentWidth, alignSelf: 'center' },
   body: { minWidth: 0, maxWidth: '100%', gap: SPACING.md },
+  paper: { padding: SPACING.lg, borderRadius: RADIUS.card, borderWidth: METRICS.hairline, gap: SPACING.md },
   footer: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm, gap: SPACING.sm, borderTopWidth: METRICS.hairline },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
   action: { flex: 1, minWidth: METRICS.previewWidth - SPACING.md },
@@ -38,7 +40,7 @@ function OutputBody({ artifact, busy, toggle }: { artifact: OutputArtifact; busy
   if (artifact.kind === 'document') return <MessageBody content={artifact.content} />;
   if (artifact.kind === 'table') {
     const table = data as OutputTable;
-    return <View style={local.body}><Text style={s.caption}>Swipe horizontally to see every column.</Text><ScrollView horizontal nestedScrollEnabled style={local.table} accessibilityLabel="Output table"><View>{[table.columns, ...table.rows].map((row, index) => <View key={index} style={local.tableRow}>{row.map((cell, column) => <Text key={column} selectable style={[s.body, local.cell, { borderColor: t.border }, index === 0 && local.heading]}>{cell}</Text>)}</View>)}</View></ScrollView></View>;
+    return <View style={local.body}><Text style={s.caption}>Swipe horizontally to see every column.</Text><ScrollView horizontal nestedScrollEnabled style={local.table} accessibilityLabel="Output table"><View>{[table.columns, ...table.rows].map((row, index) => <View key={index} style={local.tableRow}>{row.map((cell, column) => <Text key={column} selectable style={[s.body, local.cell, { borderColor: t.border }, index === 0 && { backgroundColor: t.elevated }, index === 0 && local.heading]}>{cell}</Text>)}</View>)}</View></ScrollView></View>;
   }
   if (artifact.kind === 'checklist') return <View style={local.body}>{(data as OutputChecklist).items.map((item, index) => <Pressable key={index} accessibilityRole="checkbox" accessibilityLabel={item.text} accessibilityState={{ checked: item.checked, disabled: busy }} disabled={busy} onPress={() => toggle(index)} style={local.check}><Icon name={item.checked ? 'checkbox-outline' : 'square-outline'} /><Text style={[s.body, { flex: 1, minWidth: 0 }]}>{item.text}</Text></Pressable>)}</View>;
   if (artifact.kind === 'calendar') return <View style={local.body}>{(data as OutputCalendar).events.map((event, index) => <View key={index} style={[local.event, { borderColor: t.border }]}><Text selectable style={[s.body, local.heading]}>{event.title}</Text><Text selectable style={s.body}>{new Date(event.start).toLocaleString()}{event.end ? ` — ${new Date(event.end).toLocaleString()}` : ''}</Text>{!!event.location && <Text selectable style={s.caption}>{event.location}</Text>}{!!event.description && <Text selectable style={s.body}>{event.description}</Text>}</View>)}</View>;
@@ -80,13 +82,16 @@ export function OutputPreview({ outputId, close }: { outputId: string; close: ()
   }); });
   const reveal = (target: 'export' | 'options') => { if (target === 'export') { setExporting(!exporting); setOptions(false); } else { setOptions(!options); setExporting(false); } setConfirmDelete(false); setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 0); };
 
-  return <Modal visible animationType={animation} presentationStyle="fullScreen" onRequestClose={() => requestExit('close')}><SafeAreaView accessibilityViewIsModal style={[local.root, { backgroundColor: t.background }]} edges={['top', 'bottom', 'left', 'right']}><KeyboardAvoidingView style={local.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <Modal visible animationType={animation} presentationStyle="fullScreen" onRequestClose={() => requestExit('close')}><SafeAreaView accessibilityViewIsModal style={[local.root, { backgroundColor: t.background }]} edges={['top', 'bottom', 'left', 'right']}><KeyboardAvoidingView style={local.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <Header title={draft ? 'Edit output' : artifact?.title ?? 'Output unavailable'} right={<View style={s.hstack}>{!draft && artifact && <IconButton name="ellipsis-horizontal" label="Output options" disabled={busy} onPress={() => reveal('options')} />}<IconButton name="close" label="Close output" disabled={busy} onPress={() => requestExit('close')} /></View>} />
     {discard && <View style={[local.panel, { marginHorizontal: SPACING.md, borderColor: t.border, backgroundColor: t.surface }]}><Text accessibilityRole="alert" style={s.body}>Discard your unsaved changes?</Text><Button title="Discard changes" secondary onPress={() => finishExit(discard)} /><Button title="Keep editing" onPress={() => setDiscard(null)} /></View>}
     <ScrollView ref={scroll} style={local.root} contentContainerStyle={local.content} keyboardShouldPersistTaps="handled">
       {!artifact ? <Text accessibilityRole="alert" style={s.body}>This output was deleted. Close this preview to return to your work.</Text> : <>
         {conflict && <Text accessibilityRole="alert" style={s.error}>This output changed while you were editing. Cancel to review its latest version. Your draft is still here.</Text>}
-        {draft ? <OutputEditor draft={draft} onChange={value => { if (!running.current) { setDraft(value); setError(''); } }} busy={busy} /> : <OutputBody artifact={artifact} busy={busy} toggle={toggle} />}
+        {draft ? <OutputEditor draft={draft} onChange={value => { if (!running.current) { setDraft(value); setError(''); } }} busy={busy} /> : <>
+          <View style={s.hstack}><Text style={s.caption}>{KIND_LABEL[artifact.kind] || artifact.kind}</Text><Text style={s.caption}>·</Text><Text style={s.caption}>{new Date(artifact.updatedAt).toLocaleDateString()}</Text></View>
+          <View style={[local.paper, { backgroundColor: t.surface, borderColor: t.border }]}><OutputBody artifact={artifact} busy={busy} toggle={toggle} /></View>
+        </>}
         {!draft && exporting && <View style={[local.panel, { borderColor: t.border, backgroundColor: t.surface }]}>
           <Text style={s.fieldLabel}>File format</Text><View style={local.actions}>{formats.map(value => <Pressable key={value} accessibilityRole="button" accessibilityLabel={`Export as ${value.toUpperCase()}`} accessibilityState={{ selected: value === format, disabled: busy }} disabled={busy} onPress={() => setFormat(value)} style={[local.format, { borderColor: value === format ? t.accent : t.border, backgroundColor: value === format ? t.elevated : t.surface }]}><Text style={s.caption}>{value.toUpperCase()}</Text></Pressable>)}</View>
           <Button title={outputDeliveryLabel} loading={busy} onPress={() => void run(async () => setNotice(await deliverOutput(artifact, format)))} />
