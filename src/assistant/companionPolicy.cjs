@@ -9,10 +9,24 @@ function companionURL(value) {
 }
 const RUN_ROUTE = /^\/runs\/[a-f\d-]+(?:\/approvals\/[a-f\d-]+)?$/;
 const PAIR_ROUTE = /^\/pair\/[a-f\d-]+$/;
+const SESSION_ID = '[A-Za-z0-9][A-Za-z0-9_-]{0,63}';
+const SESSION_DETAIL_ROUTE = new RegExp(`^/sessions/${SESSION_ID}$`);
+const SESSION_EVENTS_ROUTE = new RegExp(`^/sessions/${SESSION_ID}/events$`);
+const SESSION_MESSAGES_ROUTE = new RegExp(`^/sessions/${SESSION_ID}/messages$`);
+const SESSION_STOP_ROUTE = new RegExp(`^/sessions/${SESSION_ID}/stop$`);
+const SESSION_APPROVAL_ROUTE = new RegExp(`^/sessions/${SESSION_ID}/approvals/[a-f\\d-]{36}$`);
 function companionTarget(value, method) {
   const url = new URL(value), root = companionURL(url.origin), path = url.pathname.slice(config.rootPath.length);
   if (!url.href.startsWith(root) || url.search && !/^\?after=\d+$/.test(url.search) || url.hash || url.username || url.password || !(['GET', 'POST', 'DELETE'].includes(method))) throw new Error(URL_ERROR);
   if (!(path === '/capabilities' && method === 'GET'
+    || path === '/push' && method === 'GET'
+    || path === '/push/register' && ['POST', 'DELETE'].includes(method)
+    || path === '/sessions' && method === 'GET'
+    || SESSION_DETAIL_ROUTE.test(path) && method === 'GET'
+    || SESSION_EVENTS_ROUTE.test(path) && ['GET', 'DELETE'].includes(method)
+    || SESSION_MESSAGES_ROUTE.test(path) && method === 'POST'
+    || SESSION_STOP_ROUTE.test(path) && method === 'POST'
+    || SESSION_APPROVAL_ROUTE.test(path) && method === 'POST'
     || path === '/runs' && method === 'POST'
     || path === '/pair' && method === 'POST'
     || path === '/pair/revoke' && method === 'POST'

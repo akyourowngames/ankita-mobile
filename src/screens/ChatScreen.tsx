@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Button, Header, Icon, IconButton, Row, SheetModal, useUI, type IconName } from '../components/UI';
 import { Mascot } from '../components/Mascot';
@@ -20,13 +20,14 @@ import { WorkCard } from '../components/WorkCard';
 import { OutputCard } from '../components/OutputCard';
 import { MemoryRecall } from '../components/MemoryRecall';
 import { useWork } from '../work/WorkContext';
+import { ReleaseNotice } from './UpdatesScreen';
+import { FindButton } from '../components/WorkspaceSearch';
 
-const local = StyleSheet.create({ metadata: { gap: SPACING.xs }, action: { flexDirection: 'row', alignItems: 'center', minHeight: METRICS.touch + SPACING.lg, paddingVertical: SPACING.sm, paddingHorizontal: SPACING.xs, gap: SPACING.md }, actionIcon: { width: METRICS.touch, alignItems: 'center', justifyContent: 'center' }, actionCopy: { flex: 1, minWidth: 0, gap: SPACING.xs }, actionTitle: { fontWeight: '600' }, actionList: { gap: SPACING.xs } });
 
 type ComposerPanel = 'actions' | 'attachments' | 'models' | 'background' | null;
 function ComposerAction({ title, detail, icon, label = title, onPress, disabled = false }: { title: string; detail: string; icon: IconName; label?: string; onPress: () => void; disabled?: boolean }) {
   const s = useUI(), t = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [local.action, { opacity: disabled ? METRICS.disabledOpacity : pressed ? METRICS.opacityPressed : 1 }]}><View style={local.actionIcon}><Icon name={icon} color={t.muted} /></View><View style={local.actionCopy}><Text style={[s.body, local.actionTitle]}>{title}</Text><Text style={s.caption}>{detail}</Text></View><Icon name="chevron-forward" small color={t.muted} /></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.actionRow, { opacity: disabled ? METRICS.disabledOpacity : pressed ? METRICS.opacityPressed : 1 }]}><View style={s.actionIcon}><Icon name={icon} color={t.muted} /></View><View style={s.actionCopy}><Text style={[s.body, s.actionTitle]}>{title}</Text><Text style={s.caption}>{detail}</Text></View><Icon name="chevron-forward" small color={t.muted} /></Pressable>;
 }
 
 const STARTERS: { title: string; description: string; draft: string; icon: IconName }[] = [
@@ -99,7 +100,7 @@ const MessageItem = memo(function MessageItem({ message, sourceUserId, last, bus
       {message.status === 'streaming' && !message.tools?.some(tool => tool.status === 'waiting' || tool.status === 'running') && <Thinking label={message.activity || (message.content ? 'Writing' : 'Thinking')} writing={!!message.content} />}
       {!!message.error && <View style={s.errorNotice}><Icon name="alert-circle-outline" small color={t.danger} /><Text accessibilityRole="alert" style={[s.error, s.flex]}>{message.error}</Text></View>}
       {message.status === 'stopped' && <View style={s.stoppedNotice}><Icon name="stop-circle-outline" small color={t.muted} /><Text style={s.caption}>Stopped · partial reply kept</Text></View>}
-      {!!(message.workId || message.tools?.length || message.memoryIds?.length) && <View style={local.metadata}>
+      {!!(message.workId || message.tools?.length || message.memoryIds?.length) && <View style={s.messageMetadata}>
         {!!message.workId && <WorkCard id={message.workId} compact />}
         {!!message.tools?.length && <ToolActivity receipts={message.tools} />}
         {!!message.memoryIds?.length && <MemoryRecall ids={message.memoryIds} />}
@@ -158,7 +159,7 @@ export function ChatScreen() {
     const text = draft, selected = fileIds; setDraft(''); setFiles([]); following.current = true; setAway(false); Keyboard.dismiss(); void app.send(text, false, selected);
   };
   return (
-    <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={METRICS.keyboardOffset}>
+    <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={METRICS.keyboardOffset}>
       <View style={s.chatHeader}>
         {!navigation.wide && <IconButton name="menu-outline" label="Conversations" onPress={navigation.open} />}
         <View style={s.chatIdentity}>
@@ -168,8 +169,10 @@ export function ChatScreen() {
             <Icon name="chevron-down" small color={t.muted} />
           </Pressable>
         </View>
+        <FindButton />
         <IconButton name="create-outline" label={navigation.wide ? 'Start a new chat' : 'New conversation'} onPress={app.newChat} background />
       </View>
+      <ReleaseNotice />
       <FlatList
         key={app.chatId || teammate.id}
         ref={scroll}
@@ -265,7 +268,7 @@ export function ChatScreen() {
         {!!app.storageError && <View style={s.composerFoot}><Icon name="alert-circle-outline" small color={t.danger} /><Text style={s.composerFootText}>Check device storage to save changes</Text></View>}
       </View>
       <SheetModal visible={panel !== null} close={closePanel}>
-        {panel === 'actions' && <><Pressable accessibilityRole="button" accessibilityLabel="Dismiss message actions" style={s.flex} onPress={closePanel} /><View style={s.sheet}><View style={s.sheetHandle} /><Header title="Message actions" right={<IconButton name="close" label="Close message actions" onPress={closePanel} />} /><ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled"><View style={local.actionList}>
+        {panel === 'actions' && <><Pressable accessibilityRole="button" accessibilityLabel="Dismiss message actions" style={s.flex} onPress={closePanel} /><View style={s.sheet}><View style={s.sheetHandle} /><Header title="Message actions" right={<IconButton name="close" label="Close message actions" onPress={closePanel} />} /><ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled"><View style={s.actionList}>
           <ComposerAction title="Attach a document" detail={fileIds.length >= ASSISTANT_LIMITS.messageFiles ? 'Remove an attachment to add another' : 'Photos, PDFs and files from your library'} icon="attach-outline" disabled={app.busy || fileIds.length >= ASSISTANT_LIMITS.messageFiles} onPress={() => setPanel('attachments')} />
           <ComposerAction title="Choose a model" label="Choose provider and model" detail={provider ? provider.model || `${provider.name} · Server default` : 'Connect your AI provider'} icon="layers-outline" onPress={openPicker} />
           <ComposerAction title="Run in background" detail={!canSend ? 'Write a request or attach a file first' : app.state.work.connection.enabled ? 'Continue on your worker after the app closes' : 'Set up a worker and keep your draft'} icon="time-outline" disabled={app.busy || work.pending || !canSend} onPress={() => { if (app.state.work.connection.enabled) setPanel('background'); else { setPanel(null); app.navigate('work'); } }} />

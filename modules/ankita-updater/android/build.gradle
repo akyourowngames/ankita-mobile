@@ -1,0 +1,24 @@
+import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
+
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+final policy = new JsonSlurper().parse(file('../policy.json'))
+final app = new JsonSlurper().parse(file('../../../app.json')).expo
+
+android {
+  namespace 'com.chief.mobile.updater'
+  buildFeatures { buildConfig true }
+  defaultConfig {
+    buildConfigField 'String', 'APK_PREFIX', JsonOutput.toJson(app.name)
+    policy.each { key, value ->
+      final name = key.replaceAll(/([a-z])([A-Z])/, '$1_$2').toUpperCase(Locale.ROOT)
+      if (value instanceof List) buildConfigField 'String', name, JsonOutput.toJson(value.join(','))
+      else if (value instanceof Number) buildConfigField 'long', name, "${value}L"
+      else buildConfigField 'String', name, JsonOutput.toJson(value)
+    }
+  }
+}

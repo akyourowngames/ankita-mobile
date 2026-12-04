@@ -28,8 +28,8 @@ export const COLOR = {
 } as const;
 
 export type ChiefColorName = keyof typeof COLOR;
-const systemFont = Platform.select({ ios: 'System', android: 'sans-serif', default: 'system-ui' }); // Platform-native UI font; no display-font loading delay.
-export const TYPE = { body: systemFont, medium: systemFont, strong: systemFont, display: systemFont, code: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }) } as const;
+// Bundled editorial fonts (App.tsx gates first paint until these are ready).
+export const TYPE = { body: 'Manrope_400Regular', medium: 'Manrope_500Medium', strong: 'Manrope_600SemiBold', display: 'Sora_600SemiBold', code: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }) } as const;
 export const MOTION = { durationMs: 180, thinkingMs: 700, pressScale: 0.97, blurIntensity: 40, dotSize: 5, screenOffset: 6, mascotMs: 650, mascotLift: -3 } as const; // Milliseconds, dp offsets/dots and unitless press scale.
 export const VISUAL = { heroSize: 28, heroLine: 35, heroSizeCompact: 24, heroLineCompact: 30, artwork: 132, orbit: 184, orbitInset: 28, markSize: 94, libraryTitle: 25, previewLines: 2, stroke: 1, profileSize: 64 } as const; // dp/sp: mobile geometry.
 export const GLASS = { dark: '#25262BCC', light: '#FFFFFFCC', darkEdge: '#FFFFFF18', lightEdge: '#00000012' } as const;
@@ -47,6 +47,8 @@ export const ACCENTS = {
 } as const;
 export const METRICS = {
   icon: 22, smallIcon: 17, touch: 44, avatar: 40, largeAvatar: 72, brand: 112,
+  avatarMascotRatio: 0.72, // Unitless: mascot body inset inside an avatar circle.
+  railWidth: 72, twoPaneListWidth: 320, // dp: medium navigation rail and Computer list column.
   header: 72, contentWidth: 760, desktopWidth: 1440, panelWidth: 480,
   navigationBreakpoint: 960, navigationWidth: 280, welcomeMark: 52, promptIcon: 36, toolCardHeight: 64,
   keyboardOffset: 0, composerMaxHeight: 140, minimumInputHeight: 44,
@@ -71,11 +73,17 @@ export const RADIUS = {
 } as const;
 
 export const SPACING = {
+  xxs: 2,
   xs: 4,
   sm: 8,
   md: 16,
   lg: 24,
   xl: 32,
+} as const;
+
+export const BREAKPOINTS = {
+  mediumMin: 600, // dp: below this the drawer is the navigation.
+  wideMin: 960, // dp: full rail and two-pane layouts.
 } as const;
 
 // Font sizes (unit: sp — scaled pixels). Rounded bold headings echo the Chief wordmark.

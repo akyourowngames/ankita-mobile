@@ -11,7 +11,7 @@ import { useTheme } from '../theme/Theme';
 const STEPS = ['welcome', 'name', 'connect'] as const;
 export function OnboardingScreen() {
   const app = useApp(), t = useTheme(), s = useUI(), [step, setStep] = useState<typeof STEPS[number]>('welcome');
-  return <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView contentContainerStyle={[s.onboarding, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+  return <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView contentContainerStyle={[s.onboarding, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <View style={s.onboardingTop}><View style={s.hstack}><Brand /><Text style={s.label}>{APP_NAME}</Text></View><View accessibilityLabel={`Step ${STEPS.indexOf(step) + 1} of ${STEPS.length}`} style={s.progress}>{STEPS.map((item, index) => <View key={item} style={[s.progressSegment, index <= STEPS.indexOf(step) && { backgroundColor: t.accent }]} />)}</View></View>
     <Scene scene={step}>
       <View style={[s.flex, s.gap, { justifyContent: 'center' }]}>

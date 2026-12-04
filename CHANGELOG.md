@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## Unreleased — 2.2.0
+
+- Harden computer trust: pins are stored per computer, the Android app refuses to connect without one, and old pairings without a fingerprint ask to be renewed instead of silently using system trust. Expo Go can opt into a clearly labelled unverified preview with approvals disabled.
+- Add computer push alerts: register the phone with the paired computer, choose this teammate or all teammates, and open the related session from the notification. Requires an Expo project id and a development/release build.
+- Redesign the shared visual system: bundled Sora/Manrope typography, card-style sections with uppercase labels, a compact icon rail at tablet widths, and shared status-pill/avatar/banner/empty/skeleton/section-card primitives used by the Computer area. Chat inline styles moved into the shared stylesheet and the empty-state prompts became a single card.
+- Redesign the Computer area: two-pane layout on wide screens, Mascot avatars, skeletons and clear offline/repair/revoked states, scroll-to-latest with a jump pill, saved drafts, a scrollable approval review sheet, and approval buttons that fit 320px phones.
+
+- Pair by scanning only: Android pins the computer certificate taken from the QR code, so pairing and every later request verify that exact computer without installing a CA certificate. Typing the address by hand keeps the older certificate path; the desktop browser page is unchanged.
+- Add a Computer area for paired desktops. It lists every agent on the computer with running and approval state, opens a live transcript and tool activity, and lets the phone send a message, allow or decline a tool action, and stop the turn. Watching also covers work started on the computer itself; the existing pairing key and LAN HTTPS connection are reused.
+
+- Add automatic launch/foreground release checks, a manual check with cancellation, clear offline/rate-limit states and a persistent opt-out. Fetch only the configured public mobile release feed without provider credentials, cookies or chat content.
+- Add a compact What’s new introduction and saved release history. Show skipped-version changes when known, preserve existing saved data, and remember explicit acknowledgement without interrupting an active reply.
+- Validate stable version ordering, release URLs and Android asset metadata; bound network time and response sizes. An older published release cannot trigger a downgrade. Android in-app transfer and installation are not yet implemented.
+- Add on-device finding across conversations, tasks, notes, memories and finished outputs, with direct editors and useful quick actions. Support accent-insensitive matching and keyboard search without sending saved content to a service.
+- Replace the static Assistant directory with a small responsive workspace: upcoming tasks, quick task/note capture, reminder-aware completion and two-column layout when space permits. Group tasks by overdue, today, upcoming and undated; distinguish empty searches from an empty list.
+- Synchronize the next build to 2.2.0 / Android code 7 / iOS build 7. This is not a claim that a new native artifact has been built or published.
+
+### Earlier workspace polish
 
 - Simplify the chat page to one left-aligned greeting, one muted question and one grouped list of three prompts that prepare editable drafts. Remove the framed presence portrait, the Memory/Tasks/Library pill row, the section eyebrow, per-card icon tiles and circled plus buttons; keep the privacy note and the full set of prompts on short phones.
 - Remove the bottom Chat/History/Assistant/Settings bar. The conversation sidebar now carries Assistant, Teammates and Settings beside the dated chat list, so the composer meets the safe area with a single navigation affordance. Assistant gains a back control.

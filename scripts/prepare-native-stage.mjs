@@ -8,5 +8,7 @@ const config = JSON.parse(await fs.readFile(path.join(root, 'app.json'), 'utf8')
 config.expo.plugins = config.expo.plugins.map(plugin => typeof plugin === 'string' && plugin.startsWith('./') ? path.resolve(root, plugin) : plugin);
 await fs.writeFile(path.join(stage, 'app.json'), JSON.stringify(config, null, 2));
 await fs.copyFile(path.join(root, 'package.json'), path.join(stage, 'package.json'));
-try { await fs.symlink(path.join(root, 'node_modules'), path.join(stage, 'node_modules'), 'junction'); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+for (const directory of ['node_modules', 'modules']) {
+  try { await fs.symlink(path.join(root, directory), path.join(stage, directory), 'junction'); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+}
 console.log('Native staging prepared without clearing existing Android build caches.');

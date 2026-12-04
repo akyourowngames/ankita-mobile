@@ -28,5 +28,5 @@ export function Header({ title, back, right }: { title: string; back?: () => voi
 export function Brand({ large = false }: { large?: boolean }) { return <View accessibilityRole="image" accessibilityLabel={`${APP_NAME} mascot`}><Mascot size={large ? METRICS.largeAvatar : METRICS.avatar} /></View>; }
 export function SheetModal({ visible, close, children }: { visible: boolean; close: () => void; children: ReactNode }) {
   const s = useUI(), animation = useModalAnimation(visible, 'slide'), insets = useSafeAreaInsets();
-  return <Modal visible={visible} transparent animationType={animation} onRequestClose={close}><KeyboardAvoidingView style={[s.modalOverlay, { paddingBottom: insets.bottom }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>{children}</KeyboardAvoidingView></Modal>;
+  return <Modal visible={visible} transparent animationType={animation} onRequestClose={close}><KeyboardAvoidingView style={[s.modalOverlay, { paddingBottom: insets.bottom }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>{children}</KeyboardAvoidingView></Modal>;
 }

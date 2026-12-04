@@ -8,15 +8,19 @@ import { useTheme } from '../theme/Theme';
 import { COLOR, METRICS, RADIUS, SPACING } from '../theme/tokens';
 import { ASSISTANT_SECRET_IDS } from '../assistant/config';
 import { companionFetch } from '../api/transport';
+import { setCompanionPin } from '../api/companionPin';
 import { getKey, putKey } from '../storage/persistence';
 import { pairDesktop, checkDesktop, selfRevokeDesktop, phoneDeviceName, pairingFailure, pairingMessage, PairingError, type PairingFailure, type PairingStage } from '../assistant/desktopPairing';
-import { desktopOrigin, formatPairingCode, isLoopbackAddress, parsePairingLink } from '../assistant/pairingProtocol';
+import { desktopOrigin, formatPairingCode, isLoopbackAddress, parsePairingLink, FINGERPRINT_PATTERN } from '../assistant/pairingProtocol';
+import { hasPinnedTransport } from '../api/pinnedFetch';
+import { enableUnverifiedPreview, unverifiedPreview } from '../api/companionTransport';
+import { registerDesktopPush, unregisterDesktopPush, expoProjectId } from '../assistant/pushNotifications';
 import config from '../constants/companion.json';
 
 const FAILURE_HINT: Partial<Record<PairingFailure, string>> = {
   code: 'The code is short-lived. Ask the computer for a fresh one.',
   expired: 'Invitations cannot be reused. Ask the computer for a fresh code.',
-  untrusted: 'Use “Save certificate” in the computer’s Settings, then install it on this phone.',
+  untrusted: 'Create a fresh code on the computer and scan it again.',
   mismatch: 'Only scan a code shown by the Ankita app on your own computer.',
 };
 const STAGE_TEXT: Record<PairingStage, string> = {
@@ -48,6 +52,7 @@ export function DesktopPairingScreen() {
   const [scanNotice, setScanNotice] = useState('');
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [working, setWorking] = useState(false);
+  const [pushOn, setPushOn] = useState(false), [pushScope, setPushScope] = useState<'assigned' | 'all'>('assigned'), [pushBusy, setPushBusy] = useState(false);
   const pairing = useRef<AbortController | null>(null);
   const checking = useRef<AbortController | null>(null);
   const connected = keyChecked && !!token && !!desktop.baseUrl;
@@ -85,10 +90,39 @@ export function DesktopPairingScreen() {
     void begin({ address: link.origin, code: link.code, fingerprint: link.fingerprint });
   }, [app.pairingLink]);
 
+  useEffect(() => {
+    if (!connected) return;
+    const controller = new AbortController();
+    companionFetch(`${desktop.baseUrl}/v1/ankita-companion/push`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then((data: { registered?: boolean; scope?: string } | null) => { if (!data) return; setPushOn(data.registered === true); if (data.scope === 'all' || data.scope === 'assigned') setPushScope(data.scope); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [connected, token, desktop.baseUrl]);
+
+  const enablePush = async (scope: 'assigned' | 'all') => {
+    if (!token) return;
+    setPushBusy(true); setNotice('');
+    try {
+      await registerDesktopPush({ connection: desktop, key: token, scope, transport: companionFetch, signal: new AbortController().signal });
+      setPushOn(true); setPushScope(scope);
+      setNotice(scope === 'all' ? 'Alerts are on for every teammate.' : 'Alerts are on for your default teammate.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not turn on computer alerts.'); }
+    finally { setPushBusy(false); }
+  };
+  const disablePush = async () => {
+    if (!token) return;
+    setPushBusy(true); setNotice('');
+    try { await unregisterDesktopPush({ connection: desktop, key: token, transport: companionFetch, signal: new AbortController().signal }); setPushOn(false); setNotice('Computer alerts are off.'); }
+    catch (error) { setNotice(error instanceof Error ? error.message : 'Could not turn off computer alerts.'); }
+    finally { setPushBusy(false); }
+  };
+
   const begin = async (input: { address: string; code: string; fingerprint?: string }) => {
     if (pairing.current) return;
     setError(null); setNotice('');
     if (!input.code) { setError(failureMessage('code')); return; }
+    if (Platform.OS === 'android' && !input.fingerprint) { setError(failureMessage('untrusted', 'On Android, scan the code so the app can verify the computer. Typing an address cannot be verified.')); return; }
     if (!input.address.trim()) { setError(failureMessage('unreachable', 'Enter the address shown on your computer.')); return; }
     try { desktopOrigin(input.address); }
     catch { setError(failureMessage('unreachable', 'Enter the HTTPS address shown on your computer, including the port.')); return; }
@@ -112,6 +146,7 @@ export function DesktopPairingScreen() {
       setToken(result.token); setCode(''); setAddress(result.baseUrl); setScanOpen(false);
       setNotice(`Connected to ${result.metadata.name}. Tools from this computer are now available in chat.`);
     } catch (unknown) {
+      setCompanionPin(desktop.baseUrl, desktop.fingerprint);
       if (controller.signal.aborted) setNotice('Pairing stopped.');
       else if (unknown instanceof PairingError && unknown.failure === 'cancelled') setNotice('Pairing stopped.');
       else setError(failureMessage(pairingFailure(unknown), pairingMessage(unknown)));
@@ -181,6 +216,10 @@ export function DesktopPairingScreen() {
 
   const connectedView = (
     <>
+      {!!desktop.baseUrl && !FINGERPRINT_PATTERN.test(desktop.fingerprint || '') && <View style={[s.notice, { borderWidth: StyleSheet.hairlineWidth, borderColor: t.danger }]}>
+        <Text style={s.label}>This pairing needs to be renewed</Text>
+        <Text style={s.caption}>It has no saved computer fingerprint, so the app cannot verify the connection. Disconnect and pair again with a new code.</Text>
+      </View>}
       {pairingStatus}
       {failure}
       <View style={s.notice}>
@@ -196,9 +235,20 @@ export function DesktopPairingScreen() {
         <Group>
           <Row title="Use desktop tools" subtitle={desktop.enabled ? 'Chat can delegate work to this computer' : 'Paired, but desktop tools are switched off'} right={<Switch accessibilityLabel="Use desktop tools" value={desktop.enabled} onValueChange={enabled => void toggleEnabled(enabled)} trackColor={{ true: t.accent, false: t.elevated }} thumbColor={t.text} />} divider />
           <Row title="Teammate" subtitle={desktop.teammateName || 'Not reported'} icon="people-outline" divider />
+          <Row title="Computer sessions" subtitle="See and message every agent on this computer" icon="terminal-outline" divider onPress={() => app.navigate('computer')} />
           <Row title="Computer address" subtitle={desktop.baseUrl} icon="desktop-outline" />
         </Group>
         <Text style={s.caption}>Every computer action keeps its own approval. Stop in chat cancels the remote request as well.</Text>
+      </Section>
+      <Section title="Computer notifications" note={expoProjectId() ? 'Get an alert when an agent needs approval or finishes while this app is closed. Alerts include the agent name only.' : 'Add EXPO_PUBLIC_EAS_PROJECT_ID and build the Android app to enable push alerts.'}>
+        {pushOn ? <>
+          <Group><Row title="Alerts are on" subtitle={pushScope === 'all' ? 'Every teammate on this computer' : 'Your default teammate'} icon="notifications-outline" /></Group>
+          <View style={s.hstack}>
+            <Button title="This teammate" secondary={pushScope !== 'assigned'} disabled={pushBusy} onPress={() => void enablePush('assigned')} />
+            <Button title="All teammates" secondary={pushScope !== 'all'} disabled={pushBusy} onPress={() => void enablePush('all')} />
+          </View>
+          <Button title="Turn off alerts" secondary disabled={pushBusy} onPress={() => void disablePush()} />
+        </> : <Button title="Turn on computer alerts" loading={pushBusy} disabled={!expoProjectId() || pushBusy} onPress={() => void enablePush(pushScope)} />}
       </Section>
       {!!desktop.fingerprint && <Section title="Certificate fingerprint"><Text selectable style={[s.tiny, styles.fingerprint]}>{desktop.fingerprint}</Text><Text style={s.caption}>This phone checks the computer against this fingerprint before using the connection.</Text></Section>}
       <Group>
@@ -218,7 +268,7 @@ export function DesktopPairingScreen() {
 
   const pairingView = (
     <>
-      <Section title="Connect to your computer" note={`Pairing lets chat ask your computer to run work with its files and tools. The computer must show a code, and you approve this phone there within ${Math.round(config.pairingApprovalMs / 60000)} minutes.`}>
+      <Section title="Connect to your computer" note={Platform.OS === 'android' ? `Pairing lets chat ask your computer to run work with its files and tools. Scanning the code also verifies the computer, so there is no certificate to install. You approve this phone on the computer within ${Math.round(config.pairingApprovalMs / 60000)} minutes.` : `Pairing lets chat ask your computer to run work with its files and tools. The computer must show a code, and you approve this phone there within ${Math.round(config.pairingApprovalMs / 60000)} minutes.`}>
         <Button title="Scan code from computer" loading={stage !== null && stage !== 'waiting' && stage !== 'verifying'} disabled={!!stage} onPress={() => void scan()} />
         <Button title="Paste pairing link" secondary disabled={!!stage} onPress={() => void pasteLink()} />
       </Section>
@@ -226,17 +276,25 @@ export function DesktopPairingScreen() {
         <Field label="Computer address" value={address} onChangeText={setAddress} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://192.168.1.20:8443/v1/ankita-companion" editable={!stage} />
         <Field label="Pairing code" value={code} onChangeText={value => setCode(value.toUpperCase())} autoCapitalize="characters" autoCorrect={false} maxLength={9} placeholder="ABCD-EFGH" editable={!stage} />
         <Button title="Send pairing request" secondary loading={!!stage} disabled={!code.trim() || !!stage} onPress={() => void begin({ address, code })} />
+        {Platform.OS === 'android' && <Text style={s.caption}>Typing the address by hand cannot check the computer for you; the saved certificate is still required for that path.</Text>}
       </Section>
       {pairingStatus}
       {failure}
       {!!notice && <Text accessibilityRole="alert" style={s.caption}>{notice}</Text>}
-      <Section title="Before you pair" note={FIREWALL_NOTE}>
-        <Group>
+      {Platform.OS === 'android' && !hasPinnedTransport && __DEV__ && !unverifiedPreview() && <Section title="Development preview" note="Expo Go has no certificate pinning module. Preview mode uses the system trust store, so approvals and stop are disabled.">
+        <Button title="Preview without verification" secondary onPress={() => { enableUnverifiedPreview(); setNotice('Unverified preview enabled. Install the computer certificate first; approvals stay disabled.'); }} />
+      </Section>}
+      {unverifiedPreview() && <View style={[s.notice, { borderWidth: StyleSheet.hairlineWidth, borderColor: t.danger }]}><Text style={s.caption}>Unverified preview is on. Approvals and stop are disabled until you use the Ankita app build.</Text></View>}
+      <Section title={Platform.OS === 'android' ? 'How it connects' : 'Before you pair'} note={FIREWALL_NOTE}>
+        {Platform.OS === 'android' ? <Group>
+          <Row title="1 · Show a code" subtitle="On the computer: Settings → Phone → Create pairing code" icon="keypad-outline" divider />
+          <Row title="2 · Scan it" subtitle="The app checks the computer itself and remembers it" icon="scan-outline" />
+        </Group> : <Group>
           <Row title="1 · Save the certificate" subtitle="On the computer: Settings → Phone → Save certificate" icon="document-outline" divider />
           <Row title="2 · Trust it on this phone" subtitle={Platform.OS === 'ios' ? 'Open the saved file, install the profile, then enable it in Certificate Trust Settings' : 'Settings → Security → Encryption & credentials → Install a certificate → CA certificate'} icon="shield-checkmark-outline" divider onPress={() => void Linking.openSettings().catch(() => {})} />
           <Row title="3 · Show a code" subtitle="On the computer: Settings → Phone → Pair a new phone" icon="keypad-outline" />
-        </Group>
-        <Text style={s.caption}>The code itself is not a password for later use. It expires, works once and can only be approved on the computer.</Text>
+        </Group>}
+        <Text style={s.caption}>{Platform.OS === 'android' ? 'The code is not a password for later use. It expires, works once, can only be approved on the computer, and the app pins that computer’s certificate from the scan.' : 'The code itself is not a password for later use. It expires, works once and can only be approved on the computer.'}</Text>
       </Section>
     </>
   );

@@ -1,6 +1,7 @@
 import config from '../constants/companion.json' with { type: 'json' };
 import { abortable } from '../api/abortable.ts';
 import { readJSON } from '../api/readJSON.ts';
+import { setCompanionPin } from '../api/companionPin.ts';
 import { companionURL, discoverDesktop, type DesktopCapabilities } from './desktop.ts';
 import { desktopOrigin, normalizePairingCode, PAIRING_DEVICE_NAME_CHARS, PAIRING_PLATFORM_CHARS } from './pairingProtocol.ts';
 import { ToolFault } from './schema.ts';
@@ -16,7 +17,7 @@ const FAILURE_TEXT: Record<PairingFailure, string> = {
   lost: 'The computer finished pairing, but this phone did not receive its key. Remove the unneeded phone on the computer, then pair again.',
   busy: 'The computer is already handling another pairing request. Finish that one, then try again.',
   unreachable: 'Could not reach the computer. Check that both devices are on the same Wi-Fi and that the address is correct.',
-  untrusted: 'This phone does not trust the computer’s certificate yet. In the computer’s Settings, save the certificate and install it as a trusted certificate, then try again.',
+  untrusted: 'The computer could not be verified. Create a fresh code on the computer and scan it again.',
   mismatch: 'This is not the computer shown in the code. Pairing was stopped for your safety.',
   cancelled: 'Pairing stopped.',
   protocol: 'The computer sent an unexpected response. Update both apps and try again.',
@@ -98,6 +99,8 @@ export async function pairDesktop(options: PairingOptions): Promise<PairedDeskto
   let origin: string;
   try { origin = desktopOrigin(options.address); } catch { throw new PairingError('unreachable'); }
   const expected = options.fingerprint ? options.fingerprint.toUpperCase() : '';
+  // QR and link pairing pin the computer certificate; typing an address keeps the older trust-store path.
+  setCompanionPin(origin, expected);
 
   onStage?.('contacting');
   const started = await call(origin, '/pair', {

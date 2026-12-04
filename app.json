@@ -2,21 +2,26 @@
   "expo": {
     "name": "Ankita",
     "slug": "chief-mobile",
-    "version": "2.1.1",
+    "version": "2.2.0",
     "orientation": "portrait",
     "scheme": "chief",
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    },
     "newArchEnabled": true,
     "splash": {
       "backgroundColor": "#0E0F11"
     },
     "android": {
       "package": "com.chief.mobile",
-      "versionCode": 6,
+      "versionCode": 7,
       "softwareKeyboardLayoutMode": "resize"
     },
     "ios": {
       "bundleIdentifier": "com.chief.mobile",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
@@ -30,6 +35,7 @@
     "plugins": [
       "./plugins/with-windows-cxx.cjs",
       "./plugins/with-async-storage-size.cjs",
+      "./plugins/with-apk-updater.cjs",
       "expo-asset",
       "expo-secure-store",
       "expo-notifications",
