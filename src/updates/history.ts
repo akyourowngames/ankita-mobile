@@ -4,6 +4,12 @@ import { compareVersions } from './releases.ts';
 export type ReleaseHighlight = { title: string; detail: string; destination?: 'providers' | 'privacy' | 'work' | 'updates' | 'assistant' | 'tasks' };
 export type ReleaseNotes = { version: string; title: string; highlights: ReleaseHighlight[] };
 export const RELEASE_HISTORY: ReleaseNotes[] = [
+  { version: '2.3.0', title: 'Call your computer, and see through its eyes', highlights: [
+    { title: 'A real call from your computer', detail: 'Your computer can call this phone. It rings with Ankita’s own ringtone, vibrates and takes over the screen; accept to open the call.', destination: 'updates' },
+    { title: 'See the laptop camera live', detail: 'During a call the phone shows the computer’s camera, with a button to switch to its screen. Frames stay on your local network and are never saved.', destination: 'updates' },
+    { title: 'Talk both ways', detail: 'Speak normally: the computer transcribes your voice, answers in the conversation you were already in, and replies by voice. Speaking over a reply stops it. A quiet foreground service keeps the call alive with the screen off.', destination: 'updates' },
+    { title: 'Show your phone to the computer', detail: 'Share this phone’s camera from the call screen and the computer sees a small live preview while you talk.' },
+  ] },
   { version: '2.2.1', title: 'Updates that finish inside the app', highlights: [
     { title: 'Download and install from Ankita', detail: 'When a release appears, Ankita can fetch the verified file automatically and hand it to Android’s installer. One confirmation, and your conversations stay on this device.', destination: 'updates' },
     { title: 'Checked before it runs', detail: 'The APK is compared against the published SHA-256, and the file’s package, version and signer are verified before Android will use it.', destination: 'updates' },

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0 — Ankita Call
+
+- Your computer can ring this phone like a real call: full-screen incoming-call screen, a bundled ringtone, vibration and a full-screen-intent notification with a `chiefcall://` deep link.
+- Answering opens a live call: this phone shows the computer's camera (switchable to its screen) and can send its own camera snapshots back to the desktop.
+- Duplex voice over WebRTC: speak from the phone, the computer transcribes with Sarvam, continues the current conversation, and replies by voice; speaking over a reply stops it.
+- A microphone foreground service keeps an active call alive with the screen off; calls stop on hang-up, disconnect or the desktop's 30-minute cap.
+- Camera frames and audio are memory-only on the local network; nothing is recorded.
+
 ## Unreleased — 2.2.0
 
 - Harden computer trust: pins are stored per computer, the Android app refuses to connect without one, and old pairings without a fingerprint ask to be renewed instead of silently using system trust. Expo Go can opt into a clearly labelled unverified preview with approvals disabled.
