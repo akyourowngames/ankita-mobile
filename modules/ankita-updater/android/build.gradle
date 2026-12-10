@@ -13,6 +13,7 @@ android {
   namespace 'com.chief.mobile.updater'
   buildFeatures { buildConfig true }
   defaultConfig {
+    versionName app.version // Expo's publication plugin requires it; not baked into the APK.
     buildConfigField 'String', 'APK_PREFIX', JsonOutput.toJson(app.name)
     policy.each { key, value ->
       final name = key.replaceAll(/([a-z])([A-Z])/, '$1_$2').toUpperCase(Locale.ROOT)

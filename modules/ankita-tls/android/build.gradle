@@ -1,8 +1,17 @@
+import groovy.json.JsonSlurper
+
 plugins {
   id 'com.android.library'
   id 'expo-module-gradle-plugin'
 }
 
+// Expo's publication plugin requires a versionName on every module.
+// Read the app version so there is no second hardcoded number to drift.
+final app = new JsonSlurper().parse(file('../../../app.json')).expo
+
 android {
   namespace 'com.chief.mobile.tls'
+  defaultConfig {
+    versionName app.version
+  }
 }
