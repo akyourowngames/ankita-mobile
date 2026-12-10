@@ -100,7 +100,7 @@ class AnkitaTlsModule : Module() {
       throw TlsFailure("network")
     } finally {
       active.remove(requestId)
-      try { connection?.disconnect() } catch {}
+      try { connection?.disconnect() } catch (_: Exception) {}
     }
   }
 
