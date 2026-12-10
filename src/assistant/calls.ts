@@ -61,3 +61,18 @@ export async function callSee(connection: Link, key: string, transport: typeof f
   if (jpeg.length > config.callFrameChars) throw new Error('That snapshot is too large to share.');
   await companionRequest(connection.baseUrl, key, transport, '/calls/see', 'POST', signal, { id, jpeg });
 }
+
+export type CallSignal = { n: number; kind: 'answer' | 'ice'; payload: { sdp?: string; candidate?: unknown } };
+const SIGNAL_BYTES = 64 * 1024;
+export async function callSignal(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, id: string, kind: 'offer' | 'ice', payload: unknown) {
+  const body = { id, kind, payload };
+  if (JSON.stringify(body).length > SIGNAL_BYTES) throw new Error('That signal is too large.');
+  await companionRequest(connection.baseUrl, key, transport, '/calls/signal', 'POST', signal, body);
+}
+export async function callSignals(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, after = 0): Promise<{ signals: CallSignal[]; cursor: number }> {
+  const data = await companionRequest(connection.baseUrl, key, transport, `/calls/signal?after=${Number.isSafeInteger(after) && after > 0 ? after : 0}`, 'GET', signal);
+  const list = Array.isArray(data?.signals) ? data.signals : [];
+  return { cursor: Number.isSafeInteger(data?.cursor) ? Number(data.cursor) : after,
+    signals: list.map((item: any) => ({ n: Number(item?.n) || 0, kind: item?.kind === 'answer' ? 'answer' as const : 'ice' as const,
+      payload: item?.payload && typeof item.payload === 'object' ? item.payload as CallSignal['payload'] : {} })).filter((item: any) => item.n > 0) };
+}
