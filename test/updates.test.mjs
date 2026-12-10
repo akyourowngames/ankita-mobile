@@ -4,7 +4,7 @@ import http from 'node:http';
 import { APP_VERSION } from '../src/constants/appConfig.ts';
 import { initialState, restoreState } from '../src/core/state.ts';
 import { UPDATE_CONFIG, RELEASE_SOURCE } from '../src/updates/config.ts';
-import { compareVersions, parseRelease, checkForUpdate, shouldCheckForUpdate } from '../src/updates/releases.ts';
+import { compareVersions, parseRelease, checkForUpdate, shouldCheckForUpdate, shouldAutoDownload } from '../src/updates/releases.ts';
 import { changesSince, RELEASE_HISTORY } from '../src/updates/history.ts';
 
 const version = '9.2.0';
@@ -12,8 +12,7 @@ const assetName = `Ankita-${version}-android.apk`;
 const release = () => ({ tag_name: `v${version}`, name: 'A useful release', draft: false, prerelease: false, html_url: `${RELEASE_SOURCE.web}/releases/tag/v${version}`, published_at: '2026-11-05T11:32:52Z', body: 'New things.\nNothing is installed without your approval.', assets: [{ name: assetName, size: 60_000_000, state: 'uploaded', digest: `sha256:${'a'.repeat(64)}`, browser_download_url: `${RELEASE_SOURCE.web}/releases/download/v${version}/${assetName}` }] });
 
 test('stable semantic versions compare numerically and reject ambiguous values', () => {
-  assert.equal(compareVersions('2.10.0', '2.9.9'), 1);
-  assert.equal(compareVersions('2.1.1', '2.1.1'), 0);
+  assert.equal(compareVersions('2.10.0', '2.9.9'), 1);  assert.equal(compareVersions('2.1.1', '2.1.1'), 0);
   assert.equal(compareVersions('1.99.99', '2.0.0'), -1);
   for (const invalid of ['v2.1.1', '2.1', '02.1.1', '2.1.1-beta', '2.1.1+local', 'Infinity.1.1', '9007199254740992.1.1']) assert.equal(compareVersions(invalid, APP_VERSION), null);
 });
@@ -56,8 +55,8 @@ test('upgrade migration retains chats and preferences without inventing a prior 
   old.settings.name = 'Kept profile';
   const restored = restoreState(JSON.stringify(old));
   assert.equal(restored.settings.name, old.settings.name);
-  assert.deepEqual(restored.updates, { automaticChecks: true, lastSeenVersion: null, lastCheckedAt: null });
-  const saved = { ...restored, updates: { automaticChecks: false, lastSeenVersion: APP_VERSION, lastCheckedAt: 42 } };
+  assert.deepEqual(restored.updates, { automaticChecks: true, automaticDownloads: true, lastSeenVersion: null, lastCheckedAt: null });
+  const saved = { ...restored, updates: { automaticChecks: false, automaticDownloads: false, lastSeenVersion: APP_VERSION, lastCheckedAt: 42 } };
   assert.deepEqual(restoreState(JSON.stringify(saved)).updates, saved.updates);
   assert.deepEqual(restoreState(JSON.stringify({ ...old, updates: { automaticChecks: 'yes', lastSeenVersion: 'corrupt', lastCheckedAt: -1 } })).updates, restored.updates);
 });
@@ -120,4 +119,19 @@ test('request failures are safe, bounded and cancellable', async () => {
   let called = false;
   await assert.rejects(checkForUpdate(async () => { called = true; return Response.json(release()); }, aborted.signal));
   assert.equal(called, false);
+});
+
+test('automatic downloads fire once per version and never overrule a cancel or failure', () => {
+  const parsed = parseRelease(release(), APP_VERSION);
+  const preferences = { automaticChecks: true, automaticDownloads: true };
+  const base = { status: 'available', release: parsed, supported: true, installStatus: 'idle', preferences, attemptedVersion: null };
+  assert.equal(shouldAutoDownload(base), true);
+  assert.equal(shouldAutoDownload({ ...base, attemptedVersion: version }), false, 'one attempt per version');
+  assert.equal(shouldAutoDownload({ ...base, installStatus: 'error' }), false, 'a failure stays manual');
+  assert.equal(shouldAutoDownload({ ...base, installStatus: 'ready' }), false);
+  assert.equal(shouldAutoDownload({ ...base, preferences: { ...preferences, automaticDownloads: false } }), false);
+  assert.equal(shouldAutoDownload({ ...base, preferences: { ...preferences, automaticChecks: false } }), false);
+  assert.equal(shouldAutoDownload({ ...base, supported: false }), false, 'no native updater means no download');
+  assert.equal(shouldAutoDownload({ ...base, status: 'checking' }), false);
+  assert.equal(shouldAutoDownload({ ...base, release: null }), false);
 });

@@ -4,6 +4,11 @@ import { compareVersions } from './releases.ts';
 export type ReleaseHighlight = { title: string; detail: string; destination?: 'providers' | 'privacy' | 'work' | 'updates' | 'assistant' | 'tasks' };
 export type ReleaseNotes = { version: string; title: string; highlights: ReleaseHighlight[] };
 export const RELEASE_HISTORY: ReleaseNotes[] = [
+  { version: '2.2.1', title: 'Updates that finish inside the app', highlights: [
+    { title: 'Download and install from Ankita', detail: 'When a release appears, Ankita can fetch the verified file automatically and hand it to Android’s installer. One confirmation, and your conversations stay on this device.', destination: 'updates' },
+    { title: 'Checked before it runs', detail: 'The APK is compared against the published SHA-256, and the file’s package, version and signer are verified before Android will use it.', destination: 'updates' },
+    { title: 'One-time signing reset', detail: 'This release introduces Ankita’s permanent release key. If you are on 2.1.x or 2.2.0, uninstall and reinstall once; every later update installs in place.' },
+  ] },
   { version: '2.2.0', title: 'Stay up to date, without the interruption', highlights: [
     { title: 'Quiet update checks', detail: 'Ankita checks for new releases when you open the app. You choose when to leave your work and update.', destination: 'updates' },
     { title: 'See what changed', detail: 'A short introduction explains the changes since the version you last viewed. Read it now or come back later.' },

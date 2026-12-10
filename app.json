@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ankita",
     "slug": "chief-mobile",
-    "version": "2.2.0",
+    "version": "2.2.1",
     "orientation": "portrait",
     "scheme": "chief",
     "extra": {
@@ -50,8 +50,28 @@
         {
           "android": {
             "enabled": true,
-            "singleShareMimeTypes": ["text/plain", "text/markdown", "text/csv", "application/json", "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"],
-            "multipleShareMimeTypes": ["text/plain", "text/markdown", "text/csv", "application/json", "application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"]
+            "singleShareMimeTypes": [
+              "text/plain",
+              "text/markdown",
+              "text/csv",
+              "application/json",
+              "application/pdf",
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+              "image/gif"
+            ],
+            "multipleShareMimeTypes": [
+              "text/plain",
+              "text/markdown",
+              "text/csv",
+              "application/json",
+              "application/pdf",
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+              "image/gif"
+            ]
           },
           "ios": {
             "enabled": true,

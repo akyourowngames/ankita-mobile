@@ -8,8 +8,8 @@ const SHA256_DIGEST = /^sha256:([a-f0-9]{64})$/i;
 export type ReleaseAsset = { name: string; url: string; bytes: number; sha256: string };
 export type AppRelease = { version: string; title: string; url: string; publishedAt: number; notes: string; android: ReleaseAsset | null };
 export type UpdateResult = { status: 'available' | 'current'; release: AppRelease };
-export type UpdatePreferences = { automaticChecks: boolean; lastSeenVersion: string | null; lastCheckedAt: number | null };
-export const DEFAULT_UPDATE_PREFERENCES: UpdatePreferences = { automaticChecks: true, lastSeenVersion: null, lastCheckedAt: null };
+export type UpdatePreferences = { automaticChecks: boolean; automaticDownloads: boolean; lastSeenVersion: string | null; lastCheckedAt: number | null };
+export const DEFAULT_UPDATE_PREFERENCES: UpdatePreferences = { automaticChecks: true, automaticDownloads: true, lastSeenVersion: null, lastCheckedAt: null };
 
 export function compareVersions(left: string, right: string): number | null {
   const parse = (value: string) => {
@@ -27,6 +27,7 @@ export function restoreUpdatePreferences(value: unknown): UpdatePreferences {
   const data = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   return {
     automaticChecks: typeof data.automaticChecks === 'boolean' ? data.automaticChecks : DEFAULT_UPDATE_PREFERENCES.automaticChecks,
+    automaticDownloads: typeof data.automaticDownloads === 'boolean' ? data.automaticDownloads : DEFAULT_UPDATE_PREFERENCES.automaticDownloads,
     lastSeenVersion: typeof data.lastSeenVersion === 'string' && compareVersions(data.lastSeenVersion, APP_VERSION) !== null ? data.lastSeenVersion : null,
     lastCheckedAt: typeof data.lastCheckedAt === 'number' && Number.isSafeInteger(data.lastCheckedAt) && data.lastCheckedAt >= 0 ? data.lastCheckedAt : null,
   };
@@ -34,6 +35,16 @@ export function restoreUpdatePreferences(value: unknown): UpdatePreferences {
 
 export function shouldCheckForUpdate(preferences: Pick<UpdatePreferences, 'automaticChecks' | 'lastCheckedAt'>, now: number): boolean {
   return preferences.automaticChecks && (preferences.lastCheckedAt === null || now < preferences.lastCheckedAt || now - preferences.lastCheckedAt >= UPDATE_CONFIG.checkIntervalMs);
+}
+
+/** Fetch a newly discovered release once per version; a cancel or failure stays manual. */
+export function shouldAutoDownload(input: {
+  status: string; release: AppRelease | null; supported: boolean; installStatus: string;
+  preferences: Pick<UpdatePreferences, 'automaticChecks' | 'automaticDownloads'>; attemptedVersion: string | null;
+}): boolean {
+  const release = input.release;
+  return input.status === 'available' && !!release?.android && input.supported && input.installStatus === 'idle'
+    && input.preferences.automaticChecks && input.preferences.automaticDownloads && input.attemptedVersion !== release.version;
 }
 
 export class UpdateError extends Error {}
