@@ -9,10 +9,14 @@ export function expoProjectId(): string {
   return PROJECT.test(value) ? value : '';
 }
 
-/** Only approval/finished alerts are allowed to open a session. */
-export function validateTap(data: unknown): { sessionId: string; kind: 'approval' | 'finished' } | null {
+/** Approval/finished taps open a session; call taps ring inside the app. */
+export function validateTap(data: unknown): { sessionId: string; kind: 'approval' | 'finished' | 'call'; callId?: string } | null {
   if (!data || typeof data !== 'object') return null;
   const record = data as Record<string, unknown>;
+  if (record.kind === 'call') {
+    if (typeof record.callId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(record.callId)) return null;
+    return { sessionId: typeof record.sessionId === 'string' && SESSION_ID.test(record.sessionId) ? record.sessionId : '', kind: 'call', callId: record.callId };
+  }
   if (record.kind !== 'approval' && record.kind !== 'finished') return null;
   if (typeof record.sessionId !== 'string' || !SESSION_ID.test(record.sessionId)) return null;
   return { sessionId: record.sessionId, kind: record.kind };

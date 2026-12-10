@@ -1,0 +1,63 @@
+import config from '../constants/companion.json' with { type: 'json' };
+import { companionRequest } from './desktop.ts';
+import type { AssistantState } from './types.ts';
+
+export type DesktopCall = {
+  id: string | null; phase: 'idle' | 'ringing' | 'active'; threadId: string | null; threadName: string;
+  message: string; source: 'camera' | 'screen'; startedAt: number; phoneFrameAt: number; videoReady: boolean;
+};
+export type DesktopCallState = { call: DesktopCall; video: { ready: boolean; source: 'camera' | 'screen'; capabilities: string[] } };
+export type DesktopCallFrame = { frame: { jpeg: string; at: number; source: 'camera' | 'screen' } | null };
+
+const ID = /^[A-Za-z0-9-]{8,64}$/;
+const MESSAGE_CHARS = 240;
+const text = (value: unknown) => typeof value === 'string' ? value : '';
+const phase = (value: unknown): DesktopCall['phase'] => value === 'ringing' || value === 'active' ? value : 'idle';
+const source = (value: unknown): DesktopCall['source'] => value === 'screen' ? 'screen' : 'camera';
+const number = (value: unknown) => Number.isFinite(value) ? Number(value) : 0;
+
+function callView(value: unknown): DesktopCall {
+  const record = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  return {
+    id: typeof record.id === 'string' && ID.test(record.id) ? record.id : null,
+    phase: phase(record.phase),
+    threadId: typeof record.threadId === 'string' ? record.threadId : null,
+    threadName: text(record.threadName).slice(0, 80),
+    message: text(record.message).slice(0, MESSAGE_CHARS),
+    source: source(record.source), startedAt: number(record.startedAt), phoneFrameAt: number(record.phoneFrameAt),
+    videoReady: record.videoReady === true,
+  };
+}
+
+type Link = AssistantState['desktop'];
+export async function callCurrent(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal): Promise<DesktopCallState> {
+  const data = await companionRequest(connection.baseUrl, key, transport, '/calls/current', 'GET', signal);
+  const video = data?.video && typeof data.video === 'object' ? data.video as Record<string, unknown> : {};
+  return { call: callView(data?.call), video: { ready: video.ready === true, source: source(video.source),
+    capabilities: Array.isArray(video.capabilities) ? video.capabilities.filter(item => typeof item === 'string') : [] } };
+}
+
+const action = (connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, path: string, body: unknown) =>
+  companionRequest(connection.baseUrl, key, transport, path, 'POST', signal, body).then(data => callView(data?.call));
+
+export const callAccept = (connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, id: string) =>
+  action(connection, key, transport, signal, '/calls/accept', { id });
+export const callDecline = (connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, id: string) =>
+  action(connection, key, transport, signal, '/calls/decline', { id });
+export const callEnd = (connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, id: string, reason = 'phone-ended') =>
+  action(connection, key, transport, signal, '/calls/end', { id, reason });
+export const callSource = (connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, id: string, next: 'camera' | 'screen') =>
+  action(connection, key, transport, signal, '/calls/source', { id, source: next });
+
+export async function callFrame(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal): Promise<DesktopCallFrame['frame']> {
+  const data = await companionRequest(connection.baseUrl, key, transport, '/calls/frame', 'GET', signal);
+  const frame = data?.frame && typeof data.frame === 'object' ? data.frame as Record<string, unknown> : null;
+  if (!frame || typeof frame.jpeg !== 'string' || !frame.jpeg.startsWith('data:image/jpeg;base64,')) return null;
+  return { jpeg: frame.jpeg, at: number(frame.at), source: source(frame.source) };
+}
+
+export async function callSee(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, id: string, jpeg: string) {
+  if (!jpeg.startsWith('data:image/jpeg;base64,')) throw new Error('That snapshot is not a JPEG.');
+  if (jpeg.length > config.callFrameChars) throw new Error('That snapshot is too large to share.');
+  await companionRequest(connection.baseUrl, key, transport, '/calls/see', 'POST', signal, { id, jpeg });
+}

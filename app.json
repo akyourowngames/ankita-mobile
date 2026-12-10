@@ -36,6 +36,7 @@
       "./plugins/with-windows-cxx.cjs",
       "./plugins/with-async-storage-size.cjs",
       "./plugins/with-apk-updater.cjs",
+      "./plugins/with-call-notifications.cjs",
       "expo-asset",
       "expo-secure-store",
       "expo-notifications",
@@ -93,7 +94,8 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "userInterfaceStyle": "automatic",
     "web": {

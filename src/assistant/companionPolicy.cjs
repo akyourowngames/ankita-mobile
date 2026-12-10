@@ -30,6 +30,9 @@ function companionTarget(value, method) {
     || path === '/runs' && method === 'POST'
     || path === '/pair' && method === 'POST'
     || path === '/pair/revoke' && method === 'POST'
+    || path === '/calls/current' && method === 'GET'
+    || path === '/calls/frame' && method === 'GET'
+    || ['/calls/accept', '/calls/decline', '/calls/end', '/calls/source', '/calls/see'].includes(path) && method === 'POST'
     || PAIR_ROUTE.test(path) && method === 'GET'
     || RUN_ROUTE.test(path) && (path.includes('/approvals/') ? method === 'POST' : ['GET', 'DELETE'].includes(method)))) throw new Error(URL_ERROR);
   return url;
