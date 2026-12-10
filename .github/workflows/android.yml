@@ -1,0 +1,72 @@
+name: Android APK
+
+# Push to main: build and keep a downloadable artifact.
+# Push a v* tag (for example v2.2.0): also publish a GitHub Release with the APK,
+# which is what the phone's in-app updater checks.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # Create the release and upload its APK assets on tags.
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # Expo SDK 57 / this repo's tooling; the runner resolves the npm cache.
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17 # Gradle 9.3.1 + Android Gradle Plugin baseline for this project.
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build release APK
+        working-directory: android
+        run: |
+          chmod +x ./gradlew # The wrapper is committed without its exec bit.
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APK and write its checksum
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          cp android/app/build/outputs/apk/release/app-release.apk "Ankita-${VERSION}-android.apk"
+          sha256sum "Ankita-${VERSION}-android.apk" > SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ankita-${{ env.VERSION }}-android-apk
+          path: |
+            Ankita-*-android.apk
+            SHA256SUMS.txt
+          retention-days: 30
+
+      # The asset name must end in "-android.apk": the website and phone updater
+      # both select the APK by that suffix.
+      - name: Publish the release APK
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Ankita ${{ env.VERSION }} (Android)
+          generate_release_notes: true
+          files: |
+            Ankita-*-android.apk
+            SHA256SUMS.txt
