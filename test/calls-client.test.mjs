@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callAccept, callCurrent, callFrame, callSee, callSource } from '../src/assistant/calls.ts';
+import { callAccept, callCurrent, callFrame, callSee, callSignal, callSignals, callSource } from '../src/assistant/calls.ts';
 
 const LINK = { enabled: true, baseUrl: 'https://192.168.1.10:8443', fingerprint: 'AA:BB', pairedAt: '2026-12-10' };
 const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
@@ -45,4 +45,17 @@ test('accept, source and frames use the documented routes and shapes', async () 
 test('an empty frame is null, never a broken image', async () => {
   const { transport } = transportFor(() => ({ frame: null }));
   assert.equal(await callFrame(LINK, 'k', transport, new AbortController().signal), null);
+});
+
+test('signaling posts offer and ICE, and reads answers with a cursor', async () => {
+  const { calls, transport } = transportFor(url => url.includes('/calls/signal?after=4')
+    ? { signals: [{ n: 5, kind: 'answer', payload: { sdp: 'v=0' } }, { n: 6, kind: 'ice', payload: { candidate: { candidate: 'x' } } }], cursor: 6 }
+    : {});
+  const signal = new AbortController().signal;
+  await callSignal(LINK, 'k', transport, signal, 'call-1', 'offer', { sdp: 'v=0' });
+  assert.deepEqual(calls[0].body, { id: 'call-1', kind: 'offer', payload: { sdp: 'v=0' } });
+  assert.equal(calls[0].url.endsWith('/calls/signal'), true);
+  const data = await callSignals(LINK, 'k', transport, signal, 4);
+  assert.equal(data.cursor, 6);
+  assert.deepEqual(data.signals.map(item => item.kind), ['answer', 'ice']);
 });

@@ -9,7 +9,7 @@ import { useTheme } from '../theme/Theme';
 import { companionFetch } from '../api/transport';
 import { getKey } from '../storage/persistence';
 import { ASSISTANT_SECRET_IDS } from '../assistant/config';
-import { callAccept, callCurrent, callDecline, callEnd, callFrame, callSee, callSource, type DesktopCall } from '../assistant/calls';
+import { callAccept, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, type DesktopCall } from '../assistant/calls';
 
 const RINGTONE = require('../../assets/sounds/ringtone.mp3');
 const POLL_MS = 2000;
@@ -30,6 +30,8 @@ export function CallProvider() {
   const [call, setCall] = useState<DesktopCall | null>(null);
   const [frame, setFrame] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [video, setVideo] = useState(true), [share, setShare] = useState(false);
+  const [muted, setMuted] = useState(false), [audioState, setAudioState] = useState<'off' | 'connecting' | 'live' | 'unavailable'>('off');
+  const audio = useRef<{ pc: any; stream: any; timer: ReturnType<typeof setInterval>; mic: any } | null>(null);
   const [shareError, setShareError] = useState('');
   const ringtone = useAudioPlayer(RINGTONE);
   const camera = useRef<CameraView | null>(null);
@@ -123,6 +125,67 @@ export function CallProvider() {
     return () => { alive = false; controller.abort(); clearInterval(timer); };
   }, [share, call?.phase, call?.id, desktop, key]);
 
+  const stopAudio = useCallback(() => {
+    const current = audio.current;
+    if (!current) return;
+    clearInterval(current.timer);
+    try { current.stream?.getTracks?.().forEach((track: any) => track.stop?.()); } catch {}
+    try { current.pc?.close?.(); } catch {}
+    audio.current = null;
+    setMuted(false);
+    setAudioState('off');
+  }, []);
+
+  // Duplex audio: the phone offers, the desktop answers over the same bridge.
+  useEffect(() => {
+    if (call?.phase !== 'active' || !call.id) { stopAudio(); return; }
+    let cancelled = false;
+    const controller = new AbortController();
+    const id = call.id;
+    (async () => {
+      try {
+        const webrtc = await import('react-native-webrtc');
+        const stream = await webrtc.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } as any, video: false });
+        if (cancelled) { stream.getTracks().forEach((track: any) => track.stop?.()); return; }
+        setAudioState('connecting');
+        const pc = new webrtc.RTCPeerConnection({ iceServers: [] });
+        const mic = stream.getAudioTracks()[0];
+        pc.addTrack(mic, stream);
+        pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected' && !cancelled) setAudioState('live'); });
+        const send = (kind: 'offer' | 'ice', payload: unknown) => key().then(token => {
+          if (!token || controller.signal.aborted) return;
+          return callSignal(desktop, token, companionFetch, controller.signal, id, kind, payload);
+        }).catch(() => {});
+        pc.addEventListener('icecandidate', event => { if (event.candidate) void send('ice', { candidate: event.candidate }); });
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await send('offer', { sdp: offer.sdp });
+        let cursor = 0;
+        const timer = setInterval(async () => {
+          if (cancelled) return;
+          try {
+            const token = await key(); if (!token) return;
+            const data = await callSignals(desktop, token, companionFetch, controller.signal, cursor);
+            cursor = data.cursor;
+            for (const item of data.signals) {
+              if (item.kind === 'answer' && item.payload.sdp) await pc.setRemoteDescription({ type: 'answer', sdp: item.payload.sdp });
+              else if (item.kind === 'ice' && item.payload.candidate) await pc.addIceCandidate(item.payload.candidate).catch(() => {});
+            }
+          } catch { /* retry on the next tick */ }
+        }, 400);
+        audio.current = { pc, stream, timer, mic };
+      } catch { if (!cancelled) setAudioState('unavailable'); }
+    })();
+    return () => { cancelled = true; controller.abort(); stopAudio(); };
+  }, [call?.phase, call?.id, desktop, key, stopAudio]);
+
+  const toggleMute = () => {
+    const mic = audio.current?.mic;
+    if (!mic) return;
+    mic.enabled = muted;
+    setMuted(value => !value);
+  };
+
   const act = async (work: (token: string) => Promise<unknown>) => {
     if (busy || !call?.id) return;
     setBusy(true);
@@ -163,6 +226,7 @@ export function CallProvider() {
           <Button title="Decline" secondary onPress={() => void act(token => callDecline(desktop, token, companionFetch, new AbortController().signal, call.id!))} />
         </> : <>
           <View style={styles.row}>
+            {audioState !== 'unavailable' && audioState !== 'off' && <Button title={muted ? 'Unmute' : 'Mute'} secondary onPress={toggleMute} />}
             <Button title={video ? 'Video off' : 'Video on'} secondary onPress={() => setVideo(value => !value)} />
             <Button title={call.source === 'screen' ? 'Show camera' : 'Show screen'} secondary
               onPress={() => void act(token => callSource(desktop, token, companionFetch, new AbortController().signal, call.id!, call.source === 'screen' ? 'camera' : 'screen'))} />
@@ -171,7 +235,7 @@ export function CallProvider() {
           <Button title="End call" onPress={() => void act(token => callEnd(desktop, token, companionFetch, new AbortController().signal, call.id!))} />
         </>}
       </View>
-      <Text style={styles.footnote}>Camera frames stay on your local network and are never saved.</Text>
+      <Text style={styles.footnote}>{ringing ? 'Camera and microphone stay on your local network and are never saved.' : (audioState === 'live' ? 'Live audio · camera and microphone stay on your local network.' : audioState === 'connecting' ? 'Connecting audio…' : audioState === 'unavailable' ? 'Audio is unavailable — you can still watch the camera.' : 'Camera frames stay on your local network and are never saved.')}</Text>
     </View>
   </Modal>;
 }
