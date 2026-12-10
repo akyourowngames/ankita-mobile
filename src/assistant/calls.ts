@@ -4,7 +4,8 @@ import type { AssistantState } from './types.ts';
 
 export type DesktopCall = {
   id: string | null; phase: 'idle' | 'ringing' | 'active'; threadId: string | null; threadName: string;
-  message: string; source: 'camera' | 'screen'; startedAt: number; phoneFrameAt: number; videoReady: boolean;
+  message: string; source: 'camera' | 'screen'; camera?: string; audio?: string; audioStats?: Record<string, unknown> | null;
+  startedAt: number; phoneFrameAt: number; videoReady: boolean;
 };
 export type DesktopCallState = { call: DesktopCall; video: { ready: boolean; source: 'camera' | 'screen'; capabilities: string[] } };
 export type DesktopCallFrame = { frame: { jpeg: string; at: number; source: 'camera' | 'screen' } | null };
@@ -24,7 +25,9 @@ function callView(value: unknown): DesktopCall {
     threadId: typeof record.threadId === 'string' ? record.threadId : null,
     threadName: text(record.threadName).slice(0, 80),
     message: text(record.message).slice(0, MESSAGE_CHARS),
-    source: source(record.source), startedAt: number(record.startedAt), phoneFrameAt: number(record.phoneFrameAt),
+    source: source(record.source), camera: text(record.camera), audio: text(record.audio) || 'off',
+    audioStats: record.audioStats && typeof record.audioStats === 'object' ? record.audioStats as Record<string, unknown> : null,
+    startedAt: number(record.startedAt), phoneFrameAt: number(record.phoneFrameAt),
     videoReady: record.videoReady === true,
   };
 }
