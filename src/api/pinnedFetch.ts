@@ -5,11 +5,15 @@ import { companionPinFor, pinOrigin } from './companionPin';
 import { companionResponse } from './companionResponse';
 
 type NativeResult = { status: number; body: string; contentType?: string };
+type NativeStreamEvent = { requestId?: unknown; line?: unknown };
 type NativeTls = {
   // Expo's native bridge accepts at most eight parameters, so the timeouts
   // travel together as [connectMs, readMs].
   request: (requestId: string, url: string, method: string, headers: Record<string, string>, body: string | null, pin: string, maxBytes: number, timeouts: number[]) => Promise<NativeResult>;
   cancel: (requestId: string) => Promise<void>;
+  stream?: (requestId: string, url: string, headers: Record<string, string>, pin: string, timeouts: number[]) => Promise<boolean>;
+  addListener?: (name: 'stream', listener: (event: NativeStreamEvent) => void) => void;
+  removeListeners?: (count: number) => void;
 };
 
 const android = Platform.OS === 'android' ? requireOptionalNativeModule<NativeTls>('AnkitaTls') ?? null : null;
@@ -38,8 +42,7 @@ function failure(error: unknown): Error {
 let nextRequest = 0;
 function requestId() { nextRequest = (nextRequest + 1) % 1_000_000; return `ankita-${Date.now().toString(36)}-${nextRequest}`; }
 
-export async function pinnedCompanionFetch(input: string, options: RequestInit = {}): Promise<Response> {
-  if (!android) throw new PinnedTlsUnavailable();
+export async function pinnedCompanionFetch(input: string, options: RequestInit = {}): Promise<Response> {  if (!android) throw new PinnedTlsUnavailable();
   const pin = companionPinFor(pinOrigin(input));
   if (!pin) throw new PinRequiredError();
   const signal = options.signal ?? undefined;
@@ -60,4 +63,32 @@ export async function pinnedCompanionFetch(input: string, options: RequestInit =
   } catch (error) {
     throw failure(error);
   }
+}
+
+const STREAM_EVENT = 'stream';
+/**
+ * Live NDJSON lines over the pinned TLS connection. Returns a stop function,
+ * or null when this build has no pinned stream (polling remains the fallback).
+ * `done` fires if the desktop ends the stream on its own while we care.
+ */
+export function startPinnedStream(input: string, token: string, onLine: (line: string) => void, done: () => void): (() => void) | null {
+  if (!android || typeof android.stream !== 'function') return null;
+  const pin = companionPinFor(pinOrigin(input));
+  if (!pin) return null;
+  const id = requestId();
+  let stopped = false;
+  const listener = (event: NativeStreamEvent) => {
+    if (event?.requestId === id && typeof event.line === 'string') onLine(event.line);
+  };
+  android.addListener?.(STREAM_EVENT, listener);
+  void android.stream(id, input, { authorization: `Bearer ${token}` }, pin, [config.nativeConnectMs, config.nativeReadMs])
+    .catch(() => {})
+    .finally(() => {
+      try { android.removeListeners?.(1); } catch {}
+      if (!stopped) done();
+    });
+  return () => {
+    stopped = true;
+    try { void android.cancel(id); } catch {}
+  };
 }

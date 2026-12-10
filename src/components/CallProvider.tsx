@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, Linking, Modal, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppState, Linking, Modal, Vibration } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useAudioPlayer } from 'expo-audio';
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { Icon } from './UI';
 import { useApp } from '../core/AppContext';
 import { companionFetch } from '../api/transport';
+import { startPinnedStream } from '../api/pinnedFetch';
 import { getKey } from '../storage/persistence';
 import { ASSISTANT_SECRET_IDS } from '../assistant/config';
-import { callAccept, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, type DesktopCall } from '../assistant/calls';
+import { callAccept, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage, type DesktopCall } from '../assistant/calls';
+import { CallLiveScreen, CallRingScreen, callSelfViewStyle } from './call/CallViews';
 
 const RINGTONE = require('../../assets/sounds/ringtone.mp3');
 const POLL_MS = 2000;
-const FRAME_MS = 600;
+const FRAME_MS = 600; // Milliseconds between fallback frame polls when the live stream is unavailable.
 const SHARE_MS = 2500;
 const CALL_LINK = 'chiefcall://call/';
 const VIBRATION = [0, 600, 400, 600];
@@ -100,20 +100,42 @@ export function CallProvider() {
   }, [ringing, call?.id, call?.threadName, call?.message, ringtone]);
 
   useEffect(() => {
-    if (call?.phase !== 'active' || !video) { setFrame(null); return; }
+    if (call?.phase !== 'active' || !video || !call.id) { setFrame(null); return; }
+    const id = call.id;
     let alive = true;
+    let stopStream: (() => void) | null = null;
+    let polling: ReturnType<typeof setInterval> | null = null;
     const controller = new AbortController();
-    const tick = async () => {
-      try {
-        const token = await key();
-        if (!alive || !token) return;
-        const next = await callFrame(desktop, token, companionFetch, controller.signal);
-        if (alive && next) setFrame(next.jpeg);
-      } catch { /* Keep the last frame; the next tick retries. */ }
+    const poll = () => {
+      if (polling) return;
+      const tick = async () => {
+        try {
+          const token = await key();
+          if (!alive || !token) return;
+          const next = await callFrame(desktop, token, companionFetch, controller.signal);
+          if (alive && next) setFrame(next.jpeg);
+        } catch { /* Keep the last frame; the next tick retries. */ }
+      };
+      void tick();
+      polling = setInterval(tick, FRAME_MS);
     };
-    void tick();
-    const timer = setInterval(() => { if (AppState.currentState === 'active') void tick(); }, FRAME_MS);
-    return () => { alive = false; controller.abort(); clearInterval(timer); };
+    (async () => {
+      const token = await key();
+      if (!alive || !token) return;
+      try {
+        // Native pinning cannot trust a WebSocket; the desktop pushes NDJSON lines instead.
+        stopStream = startPinnedStream(callStreamUrl(desktop, id), token, line => {
+          const jpeg = readCallFrameMessage(line);
+          if (alive && jpeg) setFrame(`data:image/jpeg;base64,${jpeg}`);
+        }, () => { if (alive) poll(); });
+      } catch { /* Fall through to polling. */ }
+      if (!stopStream) poll();
+    })();
+    return () => {
+      alive = false; controller.abort();
+      if (polling) clearInterval(polling);
+      stopStream?.();
+    };
   }, [call?.phase, call?.id, video, desktop, key]);
 
   const stopAudio = useCallback(() => {
@@ -218,6 +240,7 @@ export function CallProvider() {
   const decline = () => call?.id && void act(token => callDecline(desktop, token, companionFetch, new AbortController().signal, call.id!));
   const accept = () => call?.id && void act(token => callAccept(desktop, token, companionFetch, new AbortController().signal, call.id!));
   const hangUp = () => call?.id && void act(token => callEnd(desktop, token, companionFetch, new AbortController().signal, call.id!));
+  const swapSource = () => call?.id && void act(token => callSource(desktop, token, companionFetch, new AbortController().signal, call.id!, call.source === 'screen' ? 'camera' : 'screen'));
 
   if (!call) return null;
   const remoteNote = call.audio?.startsWith('error') ? call.audio.replace(/^error:\s*/, '').slice(0, 140) : '';
@@ -226,110 +249,16 @@ export function CallProvider() {
       : audioState === 'live' ? 'Live audio · speak normally'
         : audioState === 'connecting' ? 'Connecting audio…'
           : audioState === 'unavailable' ? 'Audio unavailable · video only'
-            : call.source === 'screen' ? 'Sharing the computer screen' : 'Sharing the camera';
+            : call.source === 'screen' ? 'Sharing the computer screen' : 'Sharing the computer camera';
 
   return <Modal visible transparent={false} animationType="fade" onRequestClose={ringing ? decline : hangUp}>
-    {ringing ? <View style={styles.screen}>
-      <SafeAreaView style={styles.ringSafe}>
-        <View style={styles.ringHead}>
-          <Text style={styles.eyebrow}>Incoming call</Text>
-          <View style={styles.ringAvatar}><Icon name="call" color="#f4f4f5" /></View>
-          <Text numberOfLines={2} style={styles.ringName}>{call.threadName || 'Ankita'}</Text>
-          <Text style={styles.ringMessage}>{call.message || 'Is calling you through your paired computer.'}</Text>
-        </View>
-        <View style={styles.ringActions}>
-          <RoundAction icon="close" label="Decline" tone="#f87171" onPress={decline} />
-          <RoundAction icon="call" label={busy ? 'Answering…' : 'Accept'} tone="#4ade80" onPress={accept} pulse />
-        </View>
-        <Text style={styles.footnote}>Camera and microphone stay on your local network. Nothing is recorded.</Text>
-      </SafeAreaView>
-    </View> : <View style={styles.callScreen}>
-      {video && frame
-        ? <Image style={StyleSheet.absoluteFill} resizeMode="cover" source={{ uri: frame }} />
-        : <View style={[StyleSheet.absoluteFill, styles.placeholderCenter]}>
-          <Icon name="videocam-outline" color="#77777e" />
-          <Text style={styles.placeholderText}>{video ? (call.videoReady ? 'Waiting for the first frame…' : 'Waiting for the computer’s camera…') : 'Video is off'}</Text>
-        </View>}
-      {share && <CameraView ref={camera} style={styles.selfview} facing="back" />}
-      <SafeAreaView style={styles.callSafe} pointerEvents="box-none">
-        <View style={styles.topBar}>
-          <View style={styles.topCopy}>
-            <Text numberOfLines={1} style={styles.callName}>{call.threadName || 'Ankita'}</Text>
-            <Text numberOfLines={2} style={[styles.topStatus, Boolean(remoteNote) && styles.warn]}>{statusLine}</Text>
-          </View>
-          {video && <View style={styles.livePill}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>}
-        </View>
-        <View style={styles.spacer} />
-        {!!shareError && <Text style={styles.error}>{shareError}</Text>}
-        <View style={styles.controls}>
-          <View style={styles.controlRow}>
-            {audioState !== 'unavailable' && <RoundToggle icon={muted ? 'mic-off' : 'mic'} label={muted ? 'Unmute' : 'Mute'} onPress={toggleMute} active={muted} />}
-            <RoundToggle icon={video ? 'videocam' : 'videocam-off'} label={video ? 'Video off' : 'Video on'} onPress={() => setVideo(value => !value)} active={!video} />
-            <RoundToggle icon="swap-horizontal" label={call.source === 'screen' ? 'Camera' : 'Screen'}
-              onPress={() => void act(token => callSource(desktop, token, companionFetch, new AbortController().signal, call.id!, call.source === 'screen' ? 'camera' : 'screen'))} />
-            <RoundToggle icon="camera-reverse" label={share ? 'Stop share' : 'Share phone'} onPress={() => void toggleShare()} active={share} />
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="End call" onPress={hangUp} style={styles.endPill}>
-            <Icon name="close" color="#fff" /><Text style={styles.endText}>End call</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    </View>}
+    {ringing
+      ? <CallRingScreen call={call} busy={busy} onAccept={accept} onDecline={decline} />
+      : <CallLiveScreen
+        call={call} frame={frame} video={video} muted={muted} share={share} shareError={shareError}
+        audioState={audioState} statusLine={statusLine} remoteError={Boolean(remoteNote)}
+        selfView={share ? <CameraView ref={camera} style={callSelfViewStyle} facing="back" /> : null}
+        onEnd={hangUp} onMute={toggleMute} onToggleVideo={() => setVideo(value => !value)}
+        onSource={swapSource} onToggleShare={() => void toggleShare()} />}
   </Modal>;
 }
-
-function RoundAction({ icon, label, tone, onPress, pulse = false }: { icon: string; label: string; tone: string; onPress: () => void; pulse?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.roundWrap}>
-    <View style={[styles.round, { backgroundColor: tone }, pulse && styles.roundPulse]}><Icon name={icon as never} color="#101014" /></View>
-    <Text style={styles.roundLabel}>{label}</Text>
-  </Pressable>;
-}
-
-function RoundToggle({ icon, label, onPress, active = false }: { icon: string; label: string; onPress: () => void; active?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.toggleWrap}>
-    <View style={[styles.toggle, active && styles.toggleActive]}><Icon name={icon as never} color="#f4f4f5" /></View>
-    <Text numberOfLines={1} style={styles.toggleLabel}>{label}</Text>
-  </Pressable>;
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0d0d10' },
-  ringSafe: { flex: 1, paddingHorizontal: 24, paddingBottom: 28, justifyContent: 'space-between' },
-  ringHead: { alignItems: 'center', gap: 14, marginTop: 72 },
-  eyebrow: { fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: '#9a9aa2' },
-  ringAvatar: { width: 92, height: 92, borderRadius: 46, backgroundColor: '#26262c', alignItems: 'center', justifyContent: 'center' },
-  ringName: { fontSize: 32, fontWeight: '600', color: '#f4f4f5', textAlign: 'center', paddingHorizontal: 8 },
-  ringMessage: { fontSize: 15, color: '#b9b9c0', textAlign: 'center', maxWidth: 320 },
-  ringActions: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingHorizontal: 12 },
-  callScreen: { flex: 1, backgroundColor: '#000' },
-  placeholderCenter: { alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#111114' },
-  placeholderText: { fontSize: 14, color: '#9a9aa2', textAlign: 'center', paddingHorizontal: 24 },
-  selfview: { position: 'absolute', right: 14, bottom: 168, width: 92, height: 124, borderRadius: 14, overflow: 'hidden' },
-  callSafe: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'space-between' },
-  topBar: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10,
-    paddingHorizontal: 16, paddingTop: 8, paddingBottom: 30, backgroundColor: 'rgba(8,8,10,0.55)' },
-  topCopy: { flexShrink: 1 },
-  callName: { fontSize: 20, fontWeight: '600', color: '#f4f4f5' },
-  topStatus: { fontSize: 12, color: '#c9c9d0', marginTop: 2 },
-  warn: { color: '#fca5a5' },
-  livePill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.5)',
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, marginTop: 2 },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#f87171' },
-  liveText: { fontSize: 10, letterSpacing: 1.5, color: '#f4f4f5' },
-  spacer: { flex: 1 },
-  error: { color: '#fca5a5', fontSize: 13, textAlign: 'center', paddingHorizontal: 16, marginBottom: 6 },
-  controls: { paddingHorizontal: 12, paddingBottom: 10, gap: 10, backgroundColor: 'rgba(8,8,10,0.6)' },
-  controlRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 18 },
-  endPill: { height: 46, borderRadius: 23, backgroundColor: '#b91c1c', alignItems: 'center', justifyContent: 'center',
-    flexDirection: 'row', gap: 8, marginHorizontal: 4 },
-  endText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  roundWrap: { alignItems: 'center', gap: 8 },
-  round: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
-  roundPulse: { shadowColor: '#4ade80', shadowOpacity: 0.5, shadowRadius: 12, elevation: 6 },
-  roundLabel: { fontSize: 12, color: '#d9d9de' },
-  toggleWrap: { alignItems: 'center', gap: 6, width: 64 },
-  toggle: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  toggleActive: { backgroundColor: 'rgba(255,255,255,0.32)' },
-  toggleLabel: { fontSize: 10, color: '#e4e4e8', maxWidth: 64, textAlign: 'center' },
-  footnote: { marginTop: 14, fontSize: 11, color: '#77777e', textAlign: 'center', paddingHorizontal: 16 },
-});

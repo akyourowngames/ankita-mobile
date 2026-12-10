@@ -1,5 +1,5 @@
 import config from '../constants/companion.json' with { type: 'json' };
-import { companionRequest } from './desktop.ts';
+import { companionRequest, companionURL } from './desktop.ts';
 import type { AssistantState } from './types.ts';
 
 export type DesktopCall = {
@@ -57,6 +57,22 @@ export async function callFrame(connection: Link, key: string, transport: typeof
   const frame = data?.frame && typeof data.frame === 'object' ? data.frame as Record<string, unknown> : null;
   if (!frame || typeof frame.jpeg !== 'string' || !frame.jpeg.startsWith('data:image/jpeg;base64,')) return null;
   return { jpeg: frame.jpeg, at: number(frame.at), source: source(frame.source) };
+}
+
+/** Authenticated push channel for live frames; polling stays the fallback. */
+export function callStreamUrl(connection: Link, id: string): string {
+  if (!ID.test(id)) throw new Error('This call is no longer current.');
+  return `${companionURL(connection.baseUrl)}/calls/stream?call=${encodeURIComponent(id)}`;
+}
+
+const JPEG_BASE64 = '/9j/'; // Base64 of FF D8 FF: every JPEG payload starts here.
+export function readCallFrameMessage(data: unknown): string | null {
+  if (typeof data !== 'string' || data.length > config.callFrameChars) return null;
+  try {
+    const parsed = JSON.parse(data);
+    const jpeg = parsed?.t === 'frame' && typeof parsed.jpeg === 'string' ? parsed.jpeg : '';
+    return jpeg.startsWith(JPEG_BASE64) && jpeg.length <= config.callFrameChars ? jpeg : null;
+  } catch { return null; }
 }
 
 export async function callSee(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, id: string, jpeg: string) {

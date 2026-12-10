@@ -4,6 +4,11 @@ import { compareVersions } from './releases.ts';
 export type ReleaseHighlight = { title: string; detail: string; destination?: 'providers' | 'privacy' | 'work' | 'updates' | 'assistant' | 'tasks' };
 export type ReleaseNotes = { version: string; title: string; highlights: ReleaseHighlight[] };
 export const RELEASE_HISTORY: ReleaseNotes[] = [
+  { version: '2.4.0', title: 'Calls you can watch live', highlights: [
+    { title: 'Real live video', detail: 'The computer now streams its camera as you speak — about 12 frames a second over the paired connection — instead of sending the phone one still image at a time.', destination: 'updates' },
+    { title: 'A call card on the island', detail: 'While a call rings or runs, the desktop island shows what the phone sees, the phone’s own camera when shared, the audio state and the two buttons the moment needs.', destination: 'updates' },
+    { title: 'Steady picture, less radio noise', detail: 'Frames skip instead of piling up when the phone lags, and the stream stops the instant a call ends.', destination: 'updates' },
+  ] },
   { version: '2.3.1', title: 'A calmer, clearer call', highlights: [
     { title: 'Full-screen video', detail: 'The call now fills the whole screen, with controls that wrap cleanly on small phones and an End button you cannot miss.', destination: 'updates' },
     { title: 'Hear the reply', detail: 'Calls use a real call audio session with the speakerphone, so replies are audible and the screen stays awake.', destination: 'updates' },

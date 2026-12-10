@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0 — Watch the computer live, and a call card on the island
+
+- Calls now push live video: the desktop sends frames as they are captured (about 12 fps) over the paired, certificate-pinned connection instead of the phone polling snapshots.
+- The desktop island shows a call card while a call rings or runs: elapsed time, what the phone sees, the phone's shared camera, live audio state, camera/screen swap and End.
+- The computer camera now captures at 12 fps (screen at 6 fps), so the phone view moves like video.
+
 ## 2.3.1 — A calmer, clearer call
 
 - Full-screen call video with safe-area controls that fit 320 px phones.

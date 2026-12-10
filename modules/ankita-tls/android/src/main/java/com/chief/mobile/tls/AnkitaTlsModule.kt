@@ -25,6 +25,7 @@ private const val MODULE_NAME = "AnkitaTls"
 private const val READ_CHUNK_BYTES = 8192
 private const val PIN_HEX_LENGTH = 64 // SHA-256 rendered as 64 lowercase hex characters.
 private const val CONTEXT_CACHE = 4 // Pinned TLS contexts kept per app process.
+private const val STREAM_LINE_BYTES = 512 * 1024 // Bytes per JSON frame line; a larger line ends the stream.
 private val ALLOWED_METHODS = setOf("GET", "POST", "DELETE")
 
 class TlsFailure(code: String) : CodedException(code, code, null)
@@ -51,6 +52,55 @@ class AnkitaTlsModule : Module() {
 
     AsyncFunction("cancel") Coroutine { requestId: String ->
       withContext(Dispatchers.IO) { active.remove(requestId)?.disconnect() }
+    }
+
+    // Live call frames: NDJSON lines pushed by the desktop over the same pinned
+    // TLS connection. WebSocket clients cannot use the scanned certificate.
+    Events("stream")
+    AsyncFunction("stream") Coroutine { requestId: String, url: String, headers: Map<String, String>, pin: String, timeouts: List<Double> ->
+      withContext(Dispatchers.IO) { streamFrames(requestId, url, headers, pin, timeouts.getOrNull(0) ?: 0.0, timeouts.getOrNull(1) ?: 0.0) }
+    }
+  }
+
+  private fun streamFrames(requestId: String, url: String, headers: Map<String, String>, pin: String, connectMs: Double, readMs: Double): Boolean {
+    val normalizedPin = normalizePin(pin) ?: throw TlsFailure("pin")
+    val timeoutMs = if (connectMs.isFinite() && connectMs > 0) connectMs.toInt() else 15000
+    val readMsValue = if (readMs.isFinite() && readMs > 0) readMs.toInt() else 20000
+    var connection: HttpsURLConnection? = null
+    try {
+      val opened = URL(url).openConnection() as HttpsURLConnection
+      connection = opened
+      active[requestId] = opened
+      opened.instanceFollowRedirects = false
+      opened.connectTimeout = timeoutMs
+      opened.readTimeout = readMsValue
+      opened.requestMethod = "GET"
+      opened.sslSocketFactory = context(normalizedPin).socketFactory
+      for ((name, value) in headers) opened.setRequestProperty(name, value)
+      if (opened.responseCode !in 200..299) throw TlsFailure("status")
+      opened.inputStream.use { input ->
+        val reader = input.bufferedReader(Charsets.UTF_8)
+        while (true) {
+          val line = reader.readLine() ?: break
+          if (line.isEmpty()) continue
+          if (line.length > STREAM_LINE_BYTES) throw TlsFailure("size")
+          sendEvent("stream", mapOf<String, Any>("requestId" to requestId, "line" to line))
+        }
+      }
+      return true
+    } catch (error: TlsFailure) {
+      throw error
+    } catch (error: SocketTimeoutException) {
+      throw TlsFailure("timeout")
+    } catch (error: SSLException) {
+      throw TlsFailure("untrusted")
+    } catch (error: java.io.IOException) {
+      throw TlsFailure("closed")
+    } catch (error: Exception) {
+      throw TlsFailure("network")
+    } finally {
+      active.remove(requestId)
+      try { connection?.disconnect() } catch {}
     }
   }
 

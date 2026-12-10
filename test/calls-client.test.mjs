@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callAccept, callCurrent, callFrame, callSee, callSignal, callSignals, callSource } from '../src/assistant/calls.ts';
+import { callAccept, callCurrent, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage } from '../src/assistant/calls.ts';
 
 const LINK = { enabled: true, baseUrl: 'https://192.168.1.10:8443', fingerprint: 'AA:BB', pairedAt: '2026-12-10' };
 const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
@@ -58,4 +58,18 @@ test('signaling posts offer and ICE, and reads answers with a cursor', async () 
   const data = await callSignals(LINK, 'k', transport, signal, 4);
   assert.equal(data.cursor, 6);
   assert.deepEqual(data.signals.map(item => item.kind), ['answer', 'ice']);
+});
+
+test('the live stream rides the paired root and rejects stale ids', () => {
+  assert.equal(callStreamUrl(LINK, 'call-12345678'), 'https://192.168.1.10:8443/v1/ankita-companion/calls/stream?call=call-12345678');
+  assert.throws(() => callStreamUrl(LINK, 'bad id'), /no longer current/);
+});
+
+test('stream messages are only accepted as JPEG frame pushes', () => {
+  const b64 = jpeg.split(',')[1];
+  assert.equal(readCallFrameMessage(JSON.stringify({ t: 'frame', jpeg: b64 })), b64);
+  assert.equal(readCallFrameMessage(JSON.stringify({ t: 'frame', jpeg: 'AAAA' })), null, 'not a JPEG payload');
+  assert.equal(readCallFrameMessage('not json'), null);
+  assert.equal(readCallFrameMessage(JSON.stringify({ t: 'state', jpeg: b64 })), null, 'other message kinds are ignored');
+  assert.equal(readCallFrameMessage(JSON.stringify({ t: 'frame', jpeg: b64 + 'x'.repeat(409600) })), null, 'oversized frames are dropped');
 });
