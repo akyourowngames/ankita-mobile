@@ -62,6 +62,21 @@ class AnkitaCallModule : Module() {
       NotificationManagerCompat.from(context).cancel(callId.hashCode())
       true
     }
+
+    Function("startCallService") { caller: String ->
+      val context = appContext.reactContext ?: return@Function false
+      val intent = Intent(context, CallForegroundService::class.java)
+        .setAction(CallForegroundService.ACTION_START)
+        .putExtra(CallForegroundService.EXTRA_CALLER, caller)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+      true
+    }
+
+    Function("stopCallService") { ->
+      val context = appContext.reactContext ?: return@Function false
+      context.stopService(Intent(context, CallForegroundService::class.java))
+      true
+    }
   }
 
   private fun ensureChannel(context: Context) {

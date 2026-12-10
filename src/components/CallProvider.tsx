@@ -21,6 +21,8 @@ const VIBRATION = [0, 600, 400, 600];
 type CallModule = {
   showIncomingCall(callId: string, caller: string, message: string): string;
   cancelIncomingCall(callId: string): boolean;
+  startCallService?: (caller: string) => boolean;
+  stopCallService?: () => boolean;
 };
 const nativeCall = requireOptionalNativeModule<CallModule>('AnkitaCall');
 
@@ -132,6 +134,7 @@ export function CallProvider() {
     try { current.stream?.getTracks?.().forEach((track: any) => track.stop?.()); } catch {}
     try { current.pc?.close?.(); } catch {}
     audio.current = null;
+    try { nativeCall?.stopCallService?.(); } catch {}
     setMuted(false);
     setAudioState('off');
   }, []);
@@ -174,6 +177,7 @@ export function CallProvider() {
           } catch { /* retry on the next tick */ }
         }, 400);
         audio.current = { pc, stream, timer, mic };
+        try { nativeCall?.startCallService?.(call.threadName || 'Ankita'); } catch {}
       } catch { if (!cancelled) setAudioState('unavailable'); }
     })();
     return () => { cancelled = true; controller.abort(); stopAudio(); };
