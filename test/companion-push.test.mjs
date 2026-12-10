@@ -39,3 +39,9 @@ test('the companion policy admits only explicit push routes', () => {
   assert.throws(() => policy.companionTarget(`${base}/push/register`, 'GET'));
   assert.throws(() => policy.companionTarget(`${base}/push/other`, 'POST'));
 });
+
+test('call taps require a plausible call id and never open a session', async () => {
+  assert.deepEqual(validateTap({ kind: 'call', callId: 'call-12345678', sessionId: 'chief' }), { kind: 'call', callId: 'call-12345678', sessionId: 'chief' });
+  assert.equal(validateTap({ kind: 'call', callId: 'x' }), null);
+  assert.equal(validateTap({ kind: 'call' }), null);
+});

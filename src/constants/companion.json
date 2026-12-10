@@ -10,7 +10,7 @@
   "nativeConnectMs": 10000,
   "nativeReadMs": 20000,
   "sessionListBackoffMs": 30000,
-  "stopGraceMs": 1500,
+  "stopGraceMs": 5000,
   "sessionPollMs": 700,
   "sessionListPollMs": 5000,
   "sessionFailuresBeforePause": 3,
@@ -30,6 +30,6 @@
   "defaultPort": 0,
   "pairingDirectory": ".build-tools/companion",
   "pairingFile": "pairing.json",
-  "stopGraceMs": 5000,
-  "maxPort": 65535
+  "maxPort": 65535,
+  "callFrameChars": 409600
 }
