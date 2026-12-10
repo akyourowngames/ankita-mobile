@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.1 — A calmer, clearer call
+
+- Full-screen call video with safe-area controls that fit 320 px phones.
+- Real call audio session with speakerphone routing, screen kept awake, and the desktop's audio error shown when speech is unavailable.
+- The computer prefers a physical webcam over virtual screen-capture cameras.
+- Quiet-room noise, echo and trivial/duplicate transcripts no longer start repeated turns.
+
 ## 2.3.0 — Ankita Call
 
 - Your computer can ring this phone like a real call: full-screen incoming-call screen, a bundled ringtone, vibration and a full-screen-intent notification with a `chiefcall://` deep link.

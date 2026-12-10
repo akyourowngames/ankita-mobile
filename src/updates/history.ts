@@ -4,6 +4,12 @@ import { compareVersions } from './releases.ts';
 export type ReleaseHighlight = { title: string; detail: string; destination?: 'providers' | 'privacy' | 'work' | 'updates' | 'assistant' | 'tasks' };
 export type ReleaseNotes = { version: string; title: string; highlights: ReleaseHighlight[] };
 export const RELEASE_HISTORY: ReleaseNotes[] = [
+  { version: '2.3.1', title: 'A calmer, clearer call', highlights: [
+    { title: 'Full-screen video', detail: 'The call now fills the whole screen, with controls that wrap cleanly on small phones and an End button you cannot miss.', destination: 'updates' },
+    { title: 'Hear the reply', detail: 'Calls use a real call audio session with the speakerphone, so replies are audible and the screen stays awake.', destination: 'updates' },
+    { title: 'Your real webcam', detail: 'The computer prefers its physical webcam over virtual screen-capture cameras, so you see the room, not the desktop.', destination: 'updates' },
+    { title: 'No more ghost turns', detail: 'Quiet rooms, echo and repeated “Ankita” no longer start requests. Ankita only answers when you actually say something.', destination: 'updates' },
+  ] },
   { version: '2.3.0', title: 'Call your computer, and see through its eyes', highlights: [
     { title: 'A real call from your computer', detail: 'Your computer can call this phone. It rings with Ankita’s own ringtone, vibrates and takes over the screen; accept to open the call.', destination: 'updates' },
     { title: 'See the laptop camera live', detail: 'During a call the phone shows the computer’s camera, with a button to switch to its screen. Frames stay on your local network and are never saved.', destination: 'updates' },
