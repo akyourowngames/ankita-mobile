@@ -43,8 +43,10 @@ class AnkitaTlsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name(MODULE_NAME)
 
-    AsyncFunction("request") Coroutine { requestId: String, url: String, method: String, headers: Map<String, String>, body: String?, pin: String, maxBytes: Double, connectMs: Double, readMs: Double ->
-      withContext(Dispatchers.IO) { perform(requestId, url, method, headers, body, pin, maxBytes, connectMs, readMs) }
+    // Expo's suspend functions accept at most eight parameters, so the two
+    // timeouts travel together as [connectMs, readMs].
+    AsyncFunction("request") Coroutine { requestId: String, url: String, method: String, headers: Map<String, String>, body: String?, pin: String, maxBytes: Double, timeouts: List<Double> ->
+      withContext(Dispatchers.IO) { perform(requestId, url, method, headers, body, pin, maxBytes, timeouts.getOrNull(0) ?: 0.0, timeouts.getOrNull(1) ?: 0.0) }
     }
 
     AsyncFunction("cancel") Coroutine { requestId: String ->

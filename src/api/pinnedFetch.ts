@@ -6,7 +6,9 @@ import { companionResponse } from './companionResponse';
 
 type NativeResult = { status: number; body: string; contentType?: string };
 type NativeTls = {
-  request: (requestId: string, url: string, method: string, headers: Record<string, string>, body: string | null, pin: string, maxBytes: number, connectMs: number, readMs: number) => Promise<NativeResult>;
+  // Expo's native bridge accepts at most eight parameters, so the timeouts
+  // travel together as [connectMs, readMs].
+  request: (requestId: string, url: string, method: string, headers: Record<string, string>, body: string | null, pin: string, maxBytes: number, timeouts: number[]) => Promise<NativeResult>;
   cancel: (requestId: string) => Promise<void>;
 };
 
@@ -50,7 +52,7 @@ export async function pinnedCompanionFetch(input: string, options: RequestInit =
       const abort = () => { void android.cancel(id).catch(() => {}); reject(Object.assign(new Error('The request was stopped.'), { name: 'AbortError' })); };
       if (signal?.aborted) { abort(); return; }
       signal?.addEventListener('abort', abort, { once: true });
-      android.request(id, String(input), (options.method || 'GET').toUpperCase(), headers, typeof options.body === 'string' ? options.body : null, pin, config.responseBytes, config.nativeConnectMs, config.nativeReadMs)
+      android.request(id, String(input), (options.method || 'GET').toUpperCase(), headers, typeof options.body === 'string' ? options.body : null, pin, config.responseBytes, [config.nativeConnectMs, config.nativeReadMs])
         .then(resolve, reject)
         .finally(() => signal?.removeEventListener('abort', abort));
     });

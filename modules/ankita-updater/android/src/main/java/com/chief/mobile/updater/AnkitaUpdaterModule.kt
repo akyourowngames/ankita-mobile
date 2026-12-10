@@ -72,7 +72,7 @@ class AnkitaUpdaterModule : Module() {
       withContext(Dispatchers.IO) { operation?.cancel() }
     }
 
-    AsyncFunction("install") Coroutine {
+    AsyncFunction("install") Coroutine { ->
       exclusive(null) { operation ->
         val artifact = synchronized(lock) { ready } ?: throw UpdateFailure("missing")
         withContext(Dispatchers.IO) {
@@ -100,7 +100,7 @@ class AnkitaUpdaterModule : Module() {
       }
     }
 
-    AsyncFunction("openSettings") Coroutine {
+    AsyncFunction("openSettings") Coroutine { ->
       withContext(Dispatchers.Main) {
         if (synchronized(lock) { ready } == null) throw CodedException("missing", "missing", null)
         val activity = appContext.currentActivity ?: throw CodedException("launch", "launch", null)
