@@ -60,13 +60,4 @@ export function SectionCard({ title, children, action }: { title?: string; child
   </View>;
 }
 
-const MINUTE = 60000, HOUR = 3600000, DAY = 86400000;
-export function relativeTime(value: string | null | undefined, now = Date.now()): string {
-  const time = value ? Date.parse(value) : NaN;
-  if (!Number.isFinite(time)) return '';
-  const elapsed = Math.max(0, now - time);
-  if (elapsed < MINUTE) return 'Just now';
-  if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)} min ago`;
-  if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)} h ago`;
-  return new Date(time).toLocaleDateString();
-}
+export { relativeTime } from '../theme/time';

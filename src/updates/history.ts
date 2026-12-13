@@ -4,6 +4,12 @@ import { compareVersions } from './releases.ts';
 export type ReleaseHighlight = { title: string; detail: string; destination?: 'providers' | 'privacy' | 'work' | 'updates' | 'assistant' | 'tasks' };
 export type ReleaseNotes = { version: string; title: string; highlights: ReleaseHighlight[] };
 export const RELEASE_HISTORY: ReleaseNotes[] = [
+  { version: '2.5.1', title: 'Reasons you can act on', highlights: [
+    { title: 'Quiet updates have a home', detail: 'Tap a quiet update to open Call reasons: why Ankita reached out, how urgent it is, and Approve, Decline, Snooze fifteen minutes or Text me. “Never call for this rule” is one tap away.', destination: 'updates' },
+    { title: 'Allow suggested calls', detail: 'Ankita can suggest calling rules — the nightly build, a watched page, a time you choose. Nothing rings until you allow it on this screen.', destination: 'updates' },
+    { title: 'Answer from the notification', detail: 'The Answer and Decline buttons now truly connect or decline, even when the app was closed. Declining a reason call resolves the reason instead of only stopping the ring.', destination: 'updates' },
+    { title: 'Know today’s budget', detail: 'The screen shows normal and urgent rings used, held reasons, whether you are away, and quiet hours — the same restraint the computer promises.', destination: 'updates' },
+  ] },
   { version: '2.5.0', title: 'Calls that say why', highlights: [
     { title: 'The reason comes first', detail: 'Before you answer, the ring screen says why Ankita is calling, how urgent it is, and which project or task it is about. Approve, snooze fifteen minutes or ask for text without picking up.', destination: 'updates' },
     { title: 'She can call for real reasons', detail: 'Allow rules for a failing nightly job, a finished background task, an approval that blocks work, a watched status page or a revision time you choose. Three normal and three urgent rings a day, quiet hours, and never while you are at the laptop.', destination: 'updates' },

@@ -56,7 +56,8 @@ export const METRICS = {
   eyebrowTracking: 0.8,
   previewWidth: 148, previewHeight: 180, hairline: 1, opacityPressed: 0.72,
   disabledOpacity: 0.35, pillInset: 6, sheetTop: 60, smallRadius: 12,
-  wideBreakpoint: 740, inputSize: 15, tinyFont: 11, timestampFont: 12,
+  wideBreakpoint: 740, inputSize: 15, bodyFont: 15, smallFont: 13, captionFont: 12, tinyFont: 11, timestampFont: 12,
+  lineHeight: 20,
   lineLimit: 2, subtitleLimit: 1, historyTitleLimit: 52, historyPreviewLimit: 160,
   drawerWidth: 340, drawerFraction: '86%', sessionHeight: 72,
 } as const; // Layout in dp/sp; opacity values are unitless ratios.

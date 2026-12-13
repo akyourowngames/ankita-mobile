@@ -199,3 +199,11 @@ Delivered `release/Chief-1.0.0-android.apk`: **42,918,138 bytes**, package `com.
 This is an internal distribution APK. No Android device was attached (`adb devices` listed none), so physical installation, native runtime and Play Store publication have not been exercised. iOS bundle export passed, but an Apple-signed application was not built.
 
 No real paid provider account, user credentials or physical phone were used in the fixture loop. Composio behavior was exercised against HTTP and browser fixtures, not a user's live account. Real provider billing/access and native keyboard, SecureStore and Android blur behavior still require device verification. Existing Expo servers need one restart to load the new relay middleware.
+
+## Reason cards and notification answers (2.5.1)
+
+- `npm test`: **264/264 pass**; `npx tsc --noEmit` clean; `node --test test/sync.test.mjs` 4/4 after the package-lock and iOS build-number fixes.
+- Push contract: quiet cards accept both the new top-level `reasonId` and the older `cards[]`; the tap router unit test covers default-action filtering, one delivery per notification, clearing the stored response, and call-tap delivery. The desktop payload test now asserts the first card id.
+- Call notifications: `parseCallLink`/`pendingCallAction`/`declineTarget` unit tests cover cold-start `a=answer|decline`, exact call-id matching, a 30 s TTL, and decline routing (reason → act, plain → decline).
+- Reason cards UI: `npm run verify:reason-cards` rendered populated and empty states at 320×640 and 390×844; no page errors, no horizontal overflow, every action target ≥44 px. Screenshots in the run output.
+- Not exercised here: the physical notification Answer/Decline buttons and a real quiet-card tap; those need the paired phone after the 2.5.1 install.

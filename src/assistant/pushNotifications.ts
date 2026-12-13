@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { companionURL } from './desktop.ts';
-import { expoProjectId, registrationBody, validateTap, type PushScope } from './pushPayload.ts';
+import { attachPushResponses, expoProjectId, registrationBody, type PushScope, type PushTap } from './pushPayload.ts';
 import type { AssistantState } from './types.ts';
 
 type Notifications = typeof import('expo-notifications');
@@ -51,21 +51,8 @@ export async function unregisterDesktopPush(options: { connection: AssistantStat
   if (!response.ok && response.status !== 401) throw new Error('The computer did not confirm. Try again.');
 }
 
-export async function attachDesktopPushTaps(open: (sessionId: string) => void, load: () => Promise<Notifications> = () => import('expo-notifications')): Promise<() => void> {
+export async function attachDesktopPushTaps(open: (tap: PushTap) => void, load: () => Promise<Notifications> = () => import('expo-notifications')): Promise<() => void> {
   const os = await load();
-  let disposed = false;
-  const seen = new Set<string>();
-  const route = (response: Awaited<ReturnType<Notifications['getLastNotificationResponse']>>) => {
-    if (disposed || !response) return;
-    const target = validateTap(response.notification.request.content.data);
-    if (!target || seen.has(response.notification.request.identifier)) return;
-    seen.add(response.notification.request.identifier);
-    if (target.kind === 'card') { if (target.sessionId) open(target.sessionId); return; } // Quiet cards open their thread.
-    if (target.kind !== 'call') open(target.sessionId); // A call rings from the live call poll, not a session open.
-    os.clearLastNotificationResponse?.();
-  };
-  const listener = os.addNotificationResponseReceivedListener(route);
-  try { route(os.getLastNotificationResponse()); }
-  catch (error) { listener.remove(); throw error; }
-  return () => { disposed = true; listener.remove(); };
+  return attachPushResponses(os as unknown as Parameters<typeof attachPushResponses>[0], open);
 }
+

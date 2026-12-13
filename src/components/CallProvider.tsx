@@ -8,7 +8,7 @@ import { companionFetch } from '../api/transport';
 import { startPinnedStream } from '../api/pinnedFetch';
 import { getKey } from '../storage/persistence';
 import { ASSISTANT_SECRET_IDS } from '../assistant/config';
-import { callAccept, callAct, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage, ringOptions, type DesktopCall } from '../assistant/calls';
+import { callAccept, callAct, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, declineTarget, parseCallLink, pendingCallAction, readCallFrameMessage, reasonDraftText, ringOptions, type DesktopCall } from '../assistant/calls';
 import { useComposerDraft } from './ComposerDrafts';
 import { CallLiveScreen, CallRingScreen, callSelfViewStyle } from './call/CallViews';
 
@@ -16,7 +16,7 @@ const RINGTONE = require('../../assets/sounds/ringtone.mp3');
 const POLL_MS = 2000;
 const FRAME_MS = 600; // Milliseconds between fallback frame polls when the live stream is unavailable.
 const SHARE_MS = 2500;
-const CALL_LINK = 'chiefcall://call/';
+const CALL_LINK_PENDING_MS = 30_000; // Milliseconds a notification answer may wait for the ringing state to load (under the 45 s ring).
 const VIBRATION = [0, 600, 400, 600];
 
 type CallModule = {
@@ -51,6 +51,7 @@ export function CallProvider() {
   const [muted, setMuted] = useState(false), [audioState, setAudioState] = useState<'off' | 'connecting' | 'live' | 'unavailable'>('off');
   const [shareError, setShareError] = useState('');
   const audio = useRef<{ pc: any; stream: any; timer: ReturnType<typeof setInterval>; mic: any } | null>(null);
+  const pendingLink = useRef<{ id: string; action: 'answer' | 'decline'; at: number } | null>(null);
   const ringtone = useAudioPlayer(RINGTONE);
   const camera = useRef<CameraView | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
@@ -71,15 +72,23 @@ export function CallProvider() {
     } catch { /* The next poll retries; a lost call is not an error banner. */ }
   }, [paired, desktop, key]);
 
+  const takeLink = useCallback((url: string | null) => {
+    const link = parseCallLink(url);
+    if (!link) return;
+    if (link.action) pendingLink.current = { id: link.id, action: link.action, at: Date.now() };
+    void refresh();
+  }, [refresh]);
+
   useEffect(() => {
     if (!app.ready || !paired) return;
     let alive = true;
     void refresh();
+    void Linking.getInitialURL().then(url => { if (alive) takeLink(url); }).catch(() => {});
     const timer = setInterval(() => { if (alive && AppState.currentState === 'active') void refresh(); }, POLL_MS);
     const lifecycle = AppState.addEventListener('change', state => { if (state === 'active' && alive) void refresh(); });
-    const link = Linking.addEventListener('url', event => { if (event.url?.startsWith(CALL_LINK)) void refresh(); });
+    const link = Linking.addEventListener('url', event => { takeLink(event.url); });
     return () => { alive = false; clearInterval(timer); lifecycle.remove(); link.remove(); };
-  }, [app.ready, paired, refresh]);
+  }, [app.ready, paired, refresh, takeLink]);
 
   useEffect(() => {
     try {
@@ -248,7 +257,7 @@ export function CallProvider() {
       const token = await key();
       if (token) await callAct(desktop, token, companionFetch, new AbortController().signal, call.reason.id, action as 'approve' | 'decline' | 'snooze' | 'text');
       if (action === 'text' && call.threadId) {
-        setDraft(`What did you want to call about? (${call.reason.reason})`);
+        setDraft(reasonDraftText(call.reason));
         app.openComputerSession(call.threadId);
       }
       await refresh();
@@ -262,6 +271,25 @@ export function CallProvider() {
   };
   const accept = () => call?.id && void act(token => callAccept(desktop, token, companionFetch, new AbortController().signal, call.id!));
   const hangUp = () => call?.id && void act(token => callEnd(desktop, token, companionFetch, new AbortController().signal, call.id!));
+
+  // A CallStyle Answer/Decline hint waits briefly for the ringing state, then
+  // applies exactly once to the call it named. A mismatched id is never cleared
+  // here, so a poll race cannot drop a valid answer.
+  useEffect(() => {
+    const pending = pendingLink.current;
+    if (!pending) return;
+    if (call?.id === pending.id && call.phase !== 'ringing') { pendingLink.current = null; return; }
+    const action = pendingCallAction(pending, call, Date.now(), CALL_LINK_PENDING_MS);
+    if (!action) {
+      if (Date.now() - pending.at > CALL_LINK_PENDING_MS) pendingLink.current = null;
+      return;
+    }
+    if (busy || actBusy) return;
+    pendingLink.current = null;
+    if (action === 'answer') { accept(); return; }
+    const target = declineTarget(call);
+    if (target && 'reasonId' in target) void actReason('decline'); else decline();
+  }, [call?.id, call?.phase, busy, actBusy]);
   const swapSource = () => call?.id && void act(token => callSource(desktop, token, companionFetch, new AbortController().signal, call.id!, call.source === 'screen' ? 'camera' : 'screen'));
 
   if (!call) return null;

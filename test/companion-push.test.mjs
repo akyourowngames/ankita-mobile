@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTap, registrationBody, expoProjectId } from '../src/assistant/pushPayload.ts';
+import { validateTap, registrationBody, expoProjectId, attachPushResponses, DEFAULT_ACTION_IDENTIFIER } from '../src/assistant/pushPayload.ts';
 import policy from '../src/assistant/companionPolicy.cjs';
 
 const TOKEN = 'ExponentPushToken[fixture]';
@@ -46,11 +46,37 @@ test('call taps require a plausible call id and never open a session', async () 
   assert.equal(validateTap({ kind: 'call' }), null);
 });
 
-test('quiet card taps require a reason id and may open their thread', () => {
+test('quiet card taps accept the new top-level id and the older cards array', () => {
   assert.deepEqual(validateTap({ kind: 'card', reasonId: 'reason-1', sessionId: 'chief' }), { kind: 'card', reasonId: 'reason-1', sessionId: 'chief' });
   assert.deepEqual(validateTap({ kind: 'card', reasonId: 'reason-1' }), { kind: 'card', reasonId: 'reason-1', sessionId: '' });
+  assert.deepEqual(validateTap({ kind: 'card', cards: [{ id: 'reason-2', reason: 'Build failed' }], sessionId: 'chief' }), { kind: 'card', reasonId: 'reason-2', sessionId: 'chief' }, 'older desktop payloads still reach the card list');
   assert.equal(validateTap({ kind: 'card' }), null);
+  assert.equal(validateTap({ kind: 'card', cards: [] }), null);
   assert.equal(validateTap({ kind: 'card', reasonId: '../x' }), null);
+});
+
+test('a tap is routed once, only for the default action, and the response is cleared', () => {
+  const delivered = [];
+  let clearCount = 0;
+  let listener = null;
+  const os = {
+    addNotificationResponseReceivedListener: handler => { listener = handler; return { remove: () => { listener = null; } }; },
+    getLastNotificationResponse: () => null,
+    clearLastNotificationResponse: () => { clearCount += 1; },
+  };
+  const stop = attachPushResponses(os, tap => delivered.push(tap));
+  const response = actionIdentifier => ({ actionIdentifier, notification: { request: { identifier: 'n-1', content: { data: { kind: 'card', reasonId: 'reason-1' } } } } });
+  listener(response(DEFAULT_ACTION_IDENTIFIER));
+  listener(response(DEFAULT_ACTION_IDENTIFIER));
+  assert.deepEqual(delivered, [{ kind: 'card', sessionId: '', reasonId: 'reason-1' }], 'the same notification never routes twice');
+  assert.equal(clearCount, 1, 'the stored response is cleared after delivery');
+  listener(response('some.other.action'));
+  assert.equal(delivered.length, 1, 'only the default tap opens the app surface');
+  const call = { actionIdentifier: DEFAULT_ACTION_IDENTIFIER, notification: { request: { identifier: 'n-2', content: { data: { kind: 'call', callId: 'call-12345678' } } } } };
+  listener(call);
+  assert.deepEqual(delivered.at(-1), { kind: 'call', sessionId: '', callId: 'call-12345678' }, 'call taps are delivered but the shell decides to ignore them');
+  stop();
+  assert.equal(listener, null);
 });
 
 test('reason routes are explicitly allowed for the paired phone', () => {

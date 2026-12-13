@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.1 — Reasons you can act on
+
+- Quiet updates open a Call reasons screen: why Ankita reached out, urgency, project or task, and Approve / Decline / Snooze 15m / Text me — plus "Never call for this rule".
+- Suggested calling rules appear there with Allow / Not now, and the screen shows today's rings (normal and urgent), held reasons, presence and quiet hours.
+- Fixed quiet-card taps (the push carried no id the phone accepted, so taps did nothing) and made the notification Answer/Decline buttons actually connect or decline, including from a cold start.
+- Release metadata drift fixed: the package lock and iOS build number now match the Android version.
 ## 2.5.0 — Calls that say why
 
 - Reason cards before answering: why Ankita is calling, how urgent it is, the project or task, and Approve / Snooze 15m / Text me without picking up.

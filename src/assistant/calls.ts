@@ -13,21 +13,26 @@ export type DesktopCallFrame = { frame: { jpeg: string; at: number; source: 'cam
 export type DesktopCallReason = {
   id: string; reason: string; detail: string; urgency: 'silent' | 'normal' | 'urgent';
   chips: { kind: string; text: string }[]; actions: string[]; delivery: string;
+  threadId: string | null; at: string; expiresAt: string; rearmAt: string | null;
 };
-export type DesktopReasonsState = { presence: 'present' | 'away'; quietHours: string; spent: { normal: number; urgent: number }; caps: { normal: number; urgent: number }; held: number; rulesEnabled: number; mode: string };
-export type DesktopReasonList = { reasons: DesktopCallReason[]; state: DesktopReasonsState | null; proposals: number };
-export type DesktopReasonAction = 'approve' | 'decline' | 'snooze' | 'text';
+export type DesktopReasonsState = { presence: 'present' | 'away'; quietHours: string; day: string; spent: { normal: number; urgent: number }; caps: { normal: number; urgent: number }; held: number; rulesEnabled: number; mode: string };
+export type DesktopReasonProposal = { id: string; name: string; urgency: DesktopCallReason['urgency']; trigger: string; reasonTemplate: string; proposedAt: string };
+export type DesktopReasonList = { reasons: DesktopCallReason[]; state: DesktopReasonsState | null; proposals: DesktopReasonProposal[] };
+export const REASON_ACTIONS = ['approve', 'decline', 'snooze', 'text', 'mute-rule', 'accept-rule', 'skip-rule'] as const;
+export type DesktopReasonAction = typeof REASON_ACTIONS[number];
 
 const ID = /^[A-Za-z0-9-]{8,64}$/;
+const IDENTIFIER = /^[A-Za-z0-9-]{1,64}$/;
+const THREAD_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const MESSAGE_CHARS = 240;
-const REASON_ID = /^[A-Za-z0-9-]{1,64}$/;
 const REASON_CHARS = 120;
 const DETAIL_CHARS = 240;
 const CHIP_CHARS = 40;
 const CHIPS = 4;
-const REASON_ACTIONS = ['approve', 'decline', 'snooze', 'text', 'mute-rule'];
+const PROPOSALS = 10;
 const REASON_KINDS = ['silent', 'normal', 'urgent'];
 const text = (value: unknown) => typeof value === 'string' ? value : '';
+const isoText = (value: unknown) => Number.isFinite(Date.parse(String(value))) ? new Date(String(value)).toISOString() : '';
 const phase = (value: unknown): DesktopCall['phase'] => value === 'ringing' || value === 'active' ? value : 'idle';
 const source = (value: unknown): DesktopCall['source'] => value === 'screen' ? 'screen' : 'camera';
 const number = (value: unknown) => Number.isFinite(value) ? Number(value) : 0;
@@ -50,13 +55,29 @@ function callView(value: unknown): DesktopCall {
 
 function reasonView(value: unknown): DesktopCallReason | null {
   const record = value && typeof value === 'object' ? value as Record<string, unknown> : null;
-  if (!record || typeof record.id !== 'string' || !REASON_ID.test(record.id) || typeof record.reason !== 'string') return null;
+  if (!record || typeof record.id !== 'string' || !IDENTIFIER.test(record.id) || typeof record.reason !== 'string') return null;
   const urgency = REASON_KINDS.includes(record.urgency as string) ? record.urgency as DesktopCallReason['urgency'] : 'silent';
   const chips = (Array.isArray(record.chips) ? record.chips : [])
     .map(chip => ({ kind: text(chip?.kind).slice(0, 16) || 'info', text: text(chip?.text).slice(0, CHIP_CHARS) }))
     .filter(chip => chip.text).slice(0, CHIPS);
-  const actions = (Array.isArray(record.actions) ? record.actions : []).filter(action => typeof action === 'string' && REASON_ACTIONS.includes(action));
-  return { id: record.id, reason: record.reason.slice(0, REASON_CHARS), detail: text(record.detail).slice(0, DETAIL_CHARS), urgency, chips, actions, delivery: text(record.delivery).slice(0, 16) };
+  const actions = (Array.isArray(record.actions) ? record.actions : []).filter(action => typeof action === 'string' && (REASON_ACTIONS as readonly string[]).includes(action));
+  return {
+    id: record.id, reason: record.reason.slice(0, REASON_CHARS), detail: text(record.detail).slice(0, DETAIL_CHARS), urgency, chips, actions,
+    delivery: text(record.delivery).slice(0, 16),
+    threadId: typeof record.threadId === 'string' && THREAD_ID.test(record.threadId) ? record.threadId : null,
+    at: isoText(record.at), expiresAt: isoText(record.expiresAt), rearmAt: isoText(record.rearmAt) || null,
+  };
+}
+
+function proposalView(value: unknown): DesktopReasonProposal | null {
+  const record = value && typeof value === 'object' ? value as Record<string, unknown> : null;
+  if (!record || typeof record.id !== 'string' || !IDENTIFIER.test(record.id) || typeof record.name !== 'string') return null;
+  const trigger = record.trigger && typeof record.trigger === 'object' ? text((record.trigger as Record<string, unknown>).kind) : '';
+  const urgency = REASON_KINDS.includes(record.urgency as string) ? record.urgency as DesktopCallReason['urgency'] : 'silent';
+  return {
+    id: record.id, name: record.name.slice(0, 80), urgency, trigger: trigger.slice(0, 32) || 'rule',
+    reasonTemplate: text(record.reasonTemplate).slice(0, REASON_CHARS), proposedAt: isoText(record.proposedAt),
+  };
 }
 
 type Link = AssistantState['desktop'];
@@ -132,19 +153,50 @@ export async function callReasons(connection: Link, key: string, transport: type
     reasons: (Array.isArray(data?.reasons) ? data.reasons as unknown[] : []).map(reasonView).filter((reason: DesktopCallReason | null): reason is DesktopCallReason => reason !== null).slice(0, 20),
     state: state ? {
       presence: state.presence === 'away' ? 'away' : 'present', quietHours: text(state.quietHours).slice(0, 20),
+      day: text(state.day).slice(0, 10),
       spent: { normal: number(spent.normal), urgent: number(spent.urgent) },
       caps: { normal: number(caps.normal) || 3, urgent: number(caps.urgent) || 3 },
       held: number(state.held), rulesEnabled: number(state.rulesEnabled), mode: text(state.mode).slice(0, 8),
     } : null,
-    proposals: Array.isArray(data?.proposals) ? data.proposals.length : 0,
+    proposals: (Array.isArray(data?.proposals) ? data.proposals as unknown[] : []).map(proposalView)
+      .filter((proposal: DesktopReasonProposal | null): proposal is DesktopReasonProposal => proposal !== null).slice(0, PROPOSALS),
   };
 }
 
-export async function callAct(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, reasonId: string, action: DesktopReasonAction) {
-  if (!REASON_ID.test(reasonId)) throw new Error('That call is no longer current.');
-  if (!['approve', 'decline', 'snooze', 'text'].includes(action)) throw new Error('That action is not supported.');
-  const data = await companionRequest(connection.baseUrl, key, transport, '/calls/act', 'POST', signal, { reasonId, action });
+export async function callAct(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, targetId: string, action: DesktopReasonAction) {
+  if (!IDENTIFIER.test(targetId)) throw new Error('That call is no longer current.');
+  if (!(REASON_ACTIONS as readonly string[]).includes(action)) throw new Error('That action is not supported.');
+  const data = await companionRequest(connection.baseUrl, key, transport, '/calls/act', 'POST', signal, { reasonId: targetId, action });
   return { status: text(data?.status) || 'resolved' };
+}
+
+const CALL_LINK = /^chiefcall:\/\/call\/([A-Za-z0-9][A-Za-z0-9-]{0,63})\/?(?:\?a=(answer|decline))?$/;
+export type CallLink = { id: string; action: 'answer' | 'decline' | null };
+
+/** The only links this app acts on: chiefcall://call/<id> with an optional answer/decline hint. */
+export function parseCallLink(value: unknown): CallLink | null {
+  const match = CALL_LINK.exec(text(value));
+  if (!match) return null;
+  return { id: match[1], action: match[2] === 'answer' || match[2] === 'decline' ? match[2] : null };
+}
+
+export type PendingCallAction = { id: string; action: 'answer' | 'decline'; at: number };
+
+/** A notification action only applies to the exact ringing call it named, once, and briefly. */
+export function pendingCallAction(pending: PendingCallAction | null | undefined, call: DesktopCall | null | undefined, now: number, ttlMs: number): 'answer' | 'decline' | null {
+  if (!pending || !call || call.phase !== 'ringing' || call.id !== pending.id) return null;
+  if (!Number.isFinite(pending.at) || !Number.isFinite(now) || now - pending.at > ttlMs) return null;
+  return pending.action === 'answer' || pending.action === 'decline' ? pending.action : null;
+}
+
+/** Decline resolves a reason call through /calls/act; a plain call uses /calls/decline. */
+export function declineTarget(call: DesktopCall | null | undefined): { reasonId: string } | { callId: string } | null {
+  if (call?.reason) return { reasonId: call.reason.id };
+  return call?.id ? { callId: call.id } : null;
+}
+
+export function reasonDraftText(reason: DesktopCallReason | null | undefined) {
+  return reason ? `What did you want to call about? (${reason.reason})` : 'What did you want to call about?';
 }
 
 /** Native ring flags: urgency picks the channel; a foreground app plays the JS ringtone instead. */

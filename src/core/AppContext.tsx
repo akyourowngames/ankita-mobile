@@ -23,13 +23,13 @@ import { buildMemoryContext } from '../assistant/retrieval';
 import { clearIncomingShares } from '../sharing/platform';
 import type { RecordTarget } from './workspace';
 
-export type Screen = 'chat' | 'history' | 'settings' | 'providers' | 'appearance' | 'profile' | 'behavior' | 'privacy' | 'about' | 'teammates' | 'plugins' | 'assistant' | 'memory' | 'tasks' | 'library' | 'tools' | 'work' | 'outputs' | 'desktop' | 'computer' | 'computerSession' | 'updates' | 'whatsNew';
+export type Screen = 'chat' | 'history' | 'settings' | 'providers' | 'appearance' | 'profile' | 'behavior' | 'privacy' | 'about' | 'teammates' | 'plugins' | 'assistant' | 'memory' | 'tasks' | 'library' | 'tools' | 'work' | 'outputs' | 'desktop' | 'computer' | 'computerSession' | 'reasonCards' | 'updates' | 'whatsNew';
 const SAVE_DELAY_MS = 300; // Milliseconds: coalesce streaming UI changes into bounded storage writes.
 const STREAM_PAINT_MS = 32; // Milliseconds: cap stream renders while retaining every provider token.
 type Actions = {
   state: AppState; ready: boolean; loadError: string; storageError: string; busy: boolean;
   screen: Screen; chatId: string | null; navigate: (screen: Screen) => void;
-  computerSessionId: string | null; openComputerSession: (id: string) => void; selectComputerSession: (id: string) => void;
+  computerSessionId: string | null; openComputerSession: (id: string) => void; selectComputerSession: (id: string) => void; openReasonCards: () => void;
   recordTarget: RecordTarget | null; openRecord: (target: RecordTarget) => void; clearRecordTarget: () => void;
   pairingLink: string | null; setPairingLink: (value: string | null) => void;
   patchSettings: (patch: Partial<Settings>) => void; finishOnboarding: () => void;
@@ -65,6 +65,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Screen>('chat'), [chatId, setChatId] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const [computerSessionId, setComputerSessionId] = useState<string | null>(null);
   const openComputerSession = React.useCallback((id: string) => { setComputerSessionId(id); setScreen('computerSession'); }, []);
+  // Safe before boot: load()/reset never overwrite a chosen screen; Shell renders it once ready.
+  const openReasonCards = React.useCallback(() => setScreen('reasonCards'), []);
   const selectComputerSession = React.useCallback((id: string) => setComputerSessionId(id), []);
   const [recordTarget, setRecordTarget] = useState<RecordTarget | null>(null);
   const navigate = React.useCallback((next: Screen) => { setRecordTarget(null); setScreen(next); }, []);
@@ -132,7 +134,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (ready && state.assistant.tasks.some(task => task.notificationId)) void phoneReminders.initialize().catch(() => {}); }, [ready, state.assistant.tasks]);
   const value: Actions = {
     state, ready, loadError, storageError, busy, screen, chatId, navigate, pairingLink, setPairingLink, patchSettings, stop, send, memoryStatus, assistantDataEpoch,
-    computerSessionId, openComputerSession, selectComputerSession,
+    computerSessionId, openComputerSession, selectComputerSession, openReasonCards,
     recordTarget, openRecord: target => { setRecordTarget(target); setScreen(target.screen); }, clearRecordTarget: () => setRecordTarget(null),
     commitState: (update, signal = new AbortController().signal) => writer.current!.transaction(update, signal),
     approvals, resolveApproval: (id, approved) => { approvalQueue.current.resolve(id, approved); },

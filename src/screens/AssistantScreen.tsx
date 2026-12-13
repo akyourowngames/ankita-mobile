@@ -77,7 +77,7 @@ export function AssistantScreen() {
             {!!op.error && <Text accessibilityRole="alert" style={s.error}>{op.error}</Text>}
             <Row title="Tasks" subtitle={summary.open ? 'See your full list' : 'Review your tasks'} onPress={() => app.navigate('tasks')} />
           </View>
-          <Group><Row title="Work & recovery" subtitle="Check work running on your worker" icon="time-outline" divider onPress={() => app.navigate('work')} /><Row title="Finished outputs" subtitle={`${data.artifacts.length} ready to preview, edit or share`} icon="folder-open-outline" onPress={() => app.navigate('outputs')} /></Group>
+          <Group><Row title="Work & recovery" subtitle="Check work running on your worker" icon="time-outline" divider onPress={() => app.navigate('work')} /><Row title="Finished outputs" subtitle={`${data.artifacts.length} ready to preview, edit or share`} icon="folder-open-outline" divider onPress={() => app.navigate('outputs')} />{data.desktop.baseUrl ? <Row title="Call reasons" subtitle="Quiet reasons and suggested rules from your computer" icon="notifications-outline" onPress={() => app.openReasonCards()} /> : null}</Group>
         </View>
         <View style={wide ? s.workspaceColumn : s.gap}>
           <Section title="Kept close"><Group><Row title="Memory" subtitle={`${data.memories.length} ${data.memories.length === 1 ? 'memory' : 'memories'} · ${data.memories.filter(item => item.pinned).length} pinned`} icon="sparkles-outline" divider onPress={() => app.navigate('memory')} /><Row title="Library" subtitle={`${data.library.length} saved ${data.library.length === 1 ? 'item' : 'items'}`} icon="documents-outline" onPress={() => app.navigate('library')} /></Group></Section>

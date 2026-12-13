@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callAccept, callAct, callCurrent, callFrame, callReasons, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage, ringOptions } from '../src/assistant/calls.ts';
+import { callAccept, callAct, callCurrent, callFrame, callReasons, callSee, callSignal, callSignals, callSource, callStreamUrl, declineTarget, parseCallLink, pendingCallAction, readCallFrameMessage, reasonDraftText, ringOptions } from '../src/assistant/calls.ts';
 
 const LINK = { enabled: true, baseUrl: 'https://192.168.1.10:8443', fingerprint: 'AA:BB', pairedAt: '2026-12-10' };
 const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
@@ -78,6 +78,7 @@ test('a ringing call carries a bounded reason card and target window', async () 
   const { transport } = transportFor(() => ({ call: { id: 'call-12345678', phase: 'ringing', threadName: 'Chief', message: 'x', source: 'camera', videoReady: false,
     target: 'Build log',
     reason: { id: 'reason-1', reason: 'Build failed on main', detail: 'd'.repeat(500), urgency: 'urgent', delivery: 'ring',
+      threadId: 'chief', at: '2026-12-13T10:00:00Z', expiresAt: '2026-12-14T10:00:00Z', rearmAt: null,
       chips: [{ kind: 'job', text: 'Nightly build' }, { kind: 'x', text: 'y'.repeat(80) }, { kind: 'z', text: 'one' }, { kind: 'w', text: 'two' }, { kind: 'v', text: 'three' }],
       actions: ['approve', 'snooze', 'bogus'] } } }));
   const state = await callCurrent(LINK, 'k', transport, new AbortController().signal);
@@ -88,6 +89,9 @@ test('a ringing call carries a bounded reason card and target window', async () 
   assert.equal(reason.chips[1].text.length, 40);
   assert.deepEqual(reason.actions, ['approve', 'snooze']);
   assert.equal(state.call.target, 'Build log');
+  assert.equal(reason.threadId, 'chief');
+  assert.equal(reason.at, '2026-12-13T10:00:00.000Z');
+  assert.equal(reason.rearmAt, null);
   const broken = transportFor(() => ({ call: { id: 'call-12345678', phase: 'ringing', reason: { id: 'bad id', reason: 'x' } } }));
   assert.equal((await callCurrent(LINK, 'k', broken.transport, new AbortController().signal)).call.reason, null);
 });
@@ -95,8 +99,8 @@ test('a ringing call carries a bounded reason card and target window', async () 
 test('reason actions post to the paired root and listings are bounded', async () => {
   const { calls, transport } = transportFor(url => url.endsWith('/calls/act') ? { status: 'resolved' } : {
     reasons: [{ id: 'reason-1', reason: 'Build failed', urgency: 'normal', actions: ['decline'] }],
-    state: { presence: 'away', quietHours: '22:00-07:00', spent: { normal: 1, urgent: 0 }, caps: { normal: 3, urgent: 3 }, held: 2, rulesEnabled: 1, mode: 'auto' },
-    proposals: [{}, {}, {}],
+    state: { presence: 'away', quietHours: '22:00-07:00', day: '2026-12-13', spent: { normal: 1, urgent: 0 }, caps: { normal: 3, urgent: 3 }, held: 2, rulesEnabled: 1, mode: 'auto' },
+    proposals: [{ id: 'rule-9', name: 'Nightly build', urgency: 'normal', trigger: { kind: 'job-failed' }, reasonTemplate: 'The {name} run failed', proposedAt: '2026-12-13T09:00:00Z' }, {}, { id: '../x' }],
   });
   const signal = new AbortController().signal;
   assert.equal((await callAct(LINK, 'k', transport, signal, 'reason-1', 'approve')).status, 'resolved');
@@ -106,12 +110,40 @@ test('reason actions post to the paired root and listings are bounded', async ()
   assert.equal(listing.reasons.length, 1);
   assert.equal(listing.state?.presence, 'away');
   assert.equal(listing.state?.held, 2);
-  assert.equal(listing.proposals, 3);
+  assert.equal(listing.proposals.length, 1);
+  assert.equal(listing.state?.day, '2026-12-13');
+  assert.deepEqual(listing.proposals[0], { id: 'rule-9', name: 'Nightly build', urgency: 'normal', trigger: 'job-failed', reasonTemplate: 'The {name} run failed', proposedAt: '2026-12-13T09:00:00.000Z' });
   await assert.rejects(callAct(LINK, 'k', transport, signal, 'bad id', 'approve'), /no longer current/);
+  assert.equal((await callAct(LINK, 'k', transport, signal, 'rule-9', 'accept-rule')).status, 'resolved');
+  assert.deepEqual(calls.at(-1).body, { reasonId: 'rule-9', action: 'accept-rule' });
+  await assert.rejects(callAct(LINK, 'k', transport, signal, 'reason-1', 'explode'), /not supported/);
 });
 
 test('ring options map urgency and mute the native sound in the foreground', () => {
   assert.deepEqual(ringOptions({ urgency: 'urgent' }, false), { urgency: 'urgent', silent: false });
   assert.deepEqual(ringOptions({ urgency: 'silent' }, true), { urgency: 'normal', silent: true });
   assert.deepEqual(ringOptions(undefined, false), { urgency: 'normal', silent: false });
+});
+
+test('call links only accept the chiefcall route and a known answer hint', () => {
+  assert.deepEqual(parseCallLink('chiefcall://call/call-12345678'), { id: 'call-12345678', action: null });
+  assert.deepEqual(parseCallLink('chiefcall://call/call-12345678?a=answer'), { id: 'call-12345678', action: 'answer' });
+  assert.deepEqual(parseCallLink('chiefcall://call/call-12345678/?a=decline'), { id: 'call-12345678', action: 'decline' });
+  assert.equal(parseCallLink('chiefcall://other/call-12345678'), null);
+  assert.equal(parseCallLink('https://call/call-12345678'), null);
+  assert.equal(parseCallLink('chiefcall://call/call-12345678?a=maybe'), null);
+  assert.equal(parseCallLink('chiefcall://call/call-12345678?x=1'), null);
+  assert.equal(parseCallLink('chiefcall://call/a/b'), null);
+});
+
+test('a pending notification answer applies once to the exact ringing call', () => {
+  const call = { id: 'call-12345678', phase: 'ringing', reason: { id: 'reason-1' } };
+  assert.equal(pendingCallAction({ id: 'call-12345678', action: 'answer', at: 1000 }, call, 2000, 30000), 'answer');
+  assert.equal(pendingCallAction({ id: 'call-other', action: 'answer', at: 1000 }, call, 2000, 30000), null);
+  assert.equal(pendingCallAction({ id: 'call-12345678', action: 'answer', at: 1000 }, call, 40000, 30000), null, 'stale hints expire');
+  assert.equal(pendingCallAction({ id: 'call-12345678', action: 'decline', at: 1000 }, { ...call, phase: 'active' }, 2000, 30000), null);
+  assert.deepEqual(declineTarget(call), { reasonId: 'reason-1' });
+  assert.deepEqual(declineTarget({ id: 'call-1', phase: 'ringing' }), { callId: 'call-1' });
+  assert.equal(declineTarget(null), null);
+  assert.match(reasonDraftText({ reason: 'Build failed on main' }), /Build failed on main/);
 });
