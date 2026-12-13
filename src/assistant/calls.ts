@@ -6,12 +6,27 @@ export type DesktopCall = {
   id: string | null; phase: 'idle' | 'ringing' | 'active'; threadId: string | null; threadName: string;
   message: string; source: 'camera' | 'screen'; camera?: string; audio?: string; audioStats?: Record<string, unknown> | null;
   startedAt: number; phoneFrameAt: number; videoReady: boolean;
+  reason?: DesktopCallReason | null; target?: string;
 };
 export type DesktopCallState = { call: DesktopCall; video: { ready: boolean; source: 'camera' | 'screen'; capabilities: string[] } };
 export type DesktopCallFrame = { frame: { jpeg: string; at: number; source: 'camera' | 'screen' } | null };
+export type DesktopCallReason = {
+  id: string; reason: string; detail: string; urgency: 'silent' | 'normal' | 'urgent';
+  chips: { kind: string; text: string }[]; actions: string[]; delivery: string;
+};
+export type DesktopReasonsState = { presence: 'present' | 'away'; quietHours: string; spent: { normal: number; urgent: number }; caps: { normal: number; urgent: number }; held: number; rulesEnabled: number; mode: string };
+export type DesktopReasonList = { reasons: DesktopCallReason[]; state: DesktopReasonsState | null; proposals: number };
+export type DesktopReasonAction = 'approve' | 'decline' | 'snooze' | 'text';
 
 const ID = /^[A-Za-z0-9-]{8,64}$/;
 const MESSAGE_CHARS = 240;
+const REASON_ID = /^[A-Za-z0-9-]{1,64}$/;
+const REASON_CHARS = 120;
+const DETAIL_CHARS = 240;
+const CHIP_CHARS = 40;
+const CHIPS = 4;
+const REASON_ACTIONS = ['approve', 'decline', 'snooze', 'text', 'mute-rule'];
+const REASON_KINDS = ['silent', 'normal', 'urgent'];
 const text = (value: unknown) => typeof value === 'string' ? value : '';
 const phase = (value: unknown): DesktopCall['phase'] => value === 'ringing' || value === 'active' ? value : 'idle';
 const source = (value: unknown): DesktopCall['source'] => value === 'screen' ? 'screen' : 'camera';
@@ -29,7 +44,19 @@ function callView(value: unknown): DesktopCall {
     audioStats: record.audioStats && typeof record.audioStats === 'object' ? record.audioStats as Record<string, unknown> : null,
     startedAt: number(record.startedAt), phoneFrameAt: number(record.phoneFrameAt),
     videoReady: record.videoReady === true,
+    reason: reasonView(record.reason), target: text(record.target).slice(0, MESSAGE_CHARS),
   };
+}
+
+function reasonView(value: unknown): DesktopCallReason | null {
+  const record = value && typeof value === 'object' ? value as Record<string, unknown> : null;
+  if (!record || typeof record.id !== 'string' || !REASON_ID.test(record.id) || typeof record.reason !== 'string') return null;
+  const urgency = REASON_KINDS.includes(record.urgency as string) ? record.urgency as DesktopCallReason['urgency'] : 'silent';
+  const chips = (Array.isArray(record.chips) ? record.chips : [])
+    .map(chip => ({ kind: text(chip?.kind).slice(0, 16) || 'info', text: text(chip?.text).slice(0, CHIP_CHARS) }))
+    .filter(chip => chip.text).slice(0, CHIPS);
+  const actions = (Array.isArray(record.actions) ? record.actions : []).filter(action => typeof action === 'string' && REASON_ACTIONS.includes(action));
+  return { id: record.id, reason: record.reason.slice(0, REASON_CHARS), detail: text(record.detail).slice(0, DETAIL_CHARS), urgency, chips, actions, delivery: text(record.delivery).slice(0, 16) };
 }
 
 type Link = AssistantState['desktop'];
@@ -94,4 +121,28 @@ export async function callSignals(connection: Link, key: string, transport: type
   return { cursor: Number.isSafeInteger(data?.cursor) ? Number(data.cursor) : after,
     signals: list.map((item: any) => ({ n: Number(item?.n) || 0, kind: item?.kind === 'answer' ? 'answer' as const : 'ice' as const,
       payload: item?.payload && typeof item.payload === 'object' ? item.payload as CallSignal['payload'] : {} })).filter((item: any) => item.n > 0) };
+}
+
+export async function callReasons(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal): Promise<DesktopReasonList> {
+  const data = await companionRequest(connection.baseUrl, key, transport, '/calls/reasons', 'GET', signal);
+  const state = data?.state && typeof data.state === 'object' ? data.state as Record<string, unknown> : null;
+  const spent = state?.spent && typeof state.spent === 'object' ? state.spent as Record<string, unknown> : {};
+  const caps = state?.caps && typeof state.caps === 'object' ? state.caps as Record<string, unknown> : {};
+  return {
+    reasons: (Array.isArray(data?.reasons) ? data.reasons as unknown[] : []).map(reasonView).filter((reason: DesktopCallReason | null): reason is DesktopCallReason => reason !== null).slice(0, 20),
+    state: state ? {
+      presence: state.presence === 'away' ? 'away' : 'present', quietHours: text(state.quietHours).slice(0, 20),
+      spent: { normal: number(spent.normal), urgent: number(spent.urgent) },
+      caps: { normal: number(caps.normal) || 3, urgent: number(caps.urgent) || 3 },
+      held: number(state.held), rulesEnabled: number(state.rulesEnabled), mode: text(state.mode).slice(0, 8),
+    } : null,
+    proposals: Array.isArray(data?.proposals) ? data.proposals.length : 0,
+  };
+}
+
+export async function callAct(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, reasonId: string, action: DesktopReasonAction) {
+  if (!REASON_ID.test(reasonId)) throw new Error('That call is no longer current.');
+  if (!['approve', 'decline', 'snooze', 'text'].includes(action)) throw new Error('That action is not supported.');
+  const data = await companionRequest(connection.baseUrl, key, transport, '/calls/act', 'POST', signal, { reasonId, action });
+  return { status: text(data?.status) || 'resolved' };
 }

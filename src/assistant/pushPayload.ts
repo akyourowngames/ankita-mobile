@@ -9,13 +9,23 @@ export function expoProjectId(): string {
   return PROJECT.test(value) ? value : '';
 }
 
-/** Approval/finished taps open a session; call taps ring inside the app. */
-export function validateTap(data: unknown): { sessionId: string; kind: 'approval' | 'finished' | 'call'; callId?: string } | null {
+export type PushTap =
+  | { kind: 'approval' | 'finished'; sessionId: string }
+  | { kind: 'call'; sessionId: string; callId: string }
+  | { kind: 'card'; sessionId: string; reasonId: string };
+
+/** Approval/finished taps open a session; call taps ring; cards open their thread. */
+export function validateTap(data: unknown): PushTap | null {
   if (!data || typeof data !== 'object') return null;
   const record = data as Record<string, unknown>;
   if (record.kind === 'call') {
     if (typeof record.callId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(record.callId)) return null;
     return { sessionId: typeof record.sessionId === 'string' && SESSION_ID.test(record.sessionId) ? record.sessionId : '', kind: 'call', callId: record.callId };
+  }
+  if (record.kind === 'card') {
+    if (typeof record.reasonId !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(record.reasonId)) return null;
+    const sessionId = typeof record.sessionId === 'string' && SESSION_ID.test(record.sessionId) ? record.sessionId : '';
+    return { kind: 'card', sessionId, reasonId: record.reasonId };
   }
   if (record.kind !== 'approval' && record.kind !== 'finished') return null;
   if (typeof record.sessionId !== 'string' || !SESSION_ID.test(record.sessionId)) return null;

@@ -45,3 +45,18 @@ test('call taps require a plausible call id and never open a session', async () 
   assert.equal(validateTap({ kind: 'call', callId: 'x' }), null);
   assert.equal(validateTap({ kind: 'call' }), null);
 });
+
+test('quiet card taps require a reason id and may open their thread', () => {
+  assert.deepEqual(validateTap({ kind: 'card', reasonId: 'reason-1', sessionId: 'chief' }), { kind: 'card', reasonId: 'reason-1', sessionId: 'chief' });
+  assert.deepEqual(validateTap({ kind: 'card', reasonId: 'reason-1' }), { kind: 'card', reasonId: 'reason-1', sessionId: '' });
+  assert.equal(validateTap({ kind: 'card' }), null);
+  assert.equal(validateTap({ kind: 'card', reasonId: '../x' }), null);
+});
+
+test('reason routes are explicitly allowed for the paired phone', () => {
+  const base = 'https://192.168.1.20:8443/v1/ankita-companion';
+  assert.ok(policy.companionTarget(`${base}/calls/reasons`, 'GET'));
+  assert.ok(policy.companionTarget(`${base}/calls/act`, 'POST'));
+  assert.throws(() => policy.companionTarget(`${base}/calls/reasons`, 'POST'));
+  assert.throws(() => policy.companionTarget(`${base}/calls/act`, 'GET'));
+});

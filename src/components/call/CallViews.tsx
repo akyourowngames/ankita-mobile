@@ -4,7 +4,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '../UI';
 import type { DesktopCall } from '../../assistant/calls';
 
-type RingProps = { call: DesktopCall; busy: boolean; onAccept: () => void; onDecline: () => void };
+type RingProps = {
+  call: DesktopCall; busy: boolean; onAccept: () => void; onDecline: () => void;
+  onAct?: (action: string) => void; actBusy?: boolean;
+};
+const URGENCY_TONE = { silent: '#9a9aa2', normal: '#f5a524', urgent: '#f87171' } as const;
+const URGENCY_TAG = { silent: 'WHEN YOU CAN', normal: 'NEEDS YOU', urgent: 'URGENT' } as const;
 type LiveProps = {
   call: DesktopCall; frame: string | null; video: boolean; muted: boolean; share: boolean; shareError: string;
   audioState: 'off' | 'connecting' | 'live' | 'unavailable'; statusLine: string; remoteError: boolean; selfView: ReactNode;
@@ -12,14 +17,31 @@ type LiveProps = {
 };
 
 /** The incoming-call surface. Pure props so it can be rendered and screenshot-verified. */
-export function CallRingScreen({ call, busy, onAccept, onDecline }: RingProps) {
+export function CallRingScreen({ call, busy, onAccept, onDecline, onAct, actBusy = false }: RingProps) {
+  const reason = call.reason || null;
   return <View style={styles.screen}>
     <SafeAreaView style={styles.ringSafe}>
       <View style={styles.ringHead}>
-        <Text style={styles.eyebrow}>Incoming call</Text>
-        <View style={styles.ringAvatar}><Icon name="call" color="#f4f4f5" /></View>
+        <Text style={styles.eyebrow}>{reason?.urgency === 'urgent' ? 'Incoming call · Urgent' : 'Incoming call'}</Text>
+        {!reason && <View style={styles.ringAvatar}><Icon name="call" color="#f4f4f5" /></View>}
         <Text numberOfLines={2} style={styles.ringName}>{call.threadName || 'Ankita'}</Text>
         <Text style={styles.ringMessage}>{call.message || 'Is calling you through your paired computer.'}</Text>
+        {!!reason && <View style={styles.reasonCard}>
+          <View style={styles.reasonTop}>
+            <View style={[styles.reasonDot, { backgroundColor: URGENCY_TONE[reason.urgency] || URGENCY_TONE.silent }]} />
+            <Text style={[styles.reasonTag, reason.urgency === 'urgent' && styles.reasonTagUrgent]}>{URGENCY_TAG[reason.urgency] || URGENCY_TAG.silent}</Text>
+          </View>
+          <Text numberOfLines={3} style={styles.reasonLine}>{reason.reason}</Text>
+          {!!reason.detail && <Text numberOfLines={2} style={styles.reasonDetail}>{reason.detail}</Text>}
+          {!!reason.chips.length && <View style={styles.reasonChips}>
+            {reason.chips.map((chip, index) => <Text key={`${chip.kind}-${index}`} style={styles.reasonChip}>{chip.text}</Text>)}
+          </View>}
+          {!!onAct && reason.actions.length > 0 && <View style={styles.reasonActions}>
+            {reason.actions.includes('approve') && <Pressable disabled={actBusy} onPress={() => onAct('approve')} accessibilityRole="button" accessibilityLabel="Approve" style={styles.reasonBtnPrimary}><Text style={styles.reasonBtnPrimaryText}>Approve</Text></Pressable>}
+            {reason.actions.includes('snooze') && <Pressable disabled={actBusy} onPress={() => onAct('snooze')} accessibilityRole="button" accessibilityLabel="Snooze fifteen minutes" style={styles.reasonBtn}><Text style={styles.reasonBtnText}>Snooze 15m</Text></Pressable>}
+            {reason.actions.includes('text') && <Pressable disabled={actBusy} onPress={() => onAct('text')} accessibilityRole="button" accessibilityLabel="Text me instead" style={styles.reasonBtn}><Text style={styles.reasonBtnText}>Text me</Text></Pressable>}
+          </View>}
+        </View>}
       </View>
       <View style={styles.ringActions}>
         <RoundAction icon="close" label="Decline" tone="#f87171" onPress={onDecline} />
@@ -85,7 +107,7 @@ function RoundToggle({ icon, label, onPress, active = false }: { icon: string; l
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0d0d10' },
   ringSafe: { flex: 1, paddingHorizontal: 24, paddingBottom: 28, justifyContent: 'space-between' },
-  ringHead: { alignItems: 'center', gap: 14, marginTop: 72 },
+  ringHead: { alignItems: 'center', gap: 12, marginTop: 36 },
   eyebrow: { fontSize: 12, letterSpacing: 2, textTransform: 'uppercase', color: '#9a9aa2' },
   ringAvatar: { width: 92, height: 92, borderRadius: 46, backgroundColor: '#26262c', alignItems: 'center', justifyContent: 'center' },
   ringName: { fontSize: 32, fontWeight: '600', color: '#f4f4f5', textAlign: 'center', paddingHorizontal: 8 },
@@ -121,4 +143,18 @@ const styles = StyleSheet.create({
   toggleActive: { backgroundColor: 'rgba(255,255,255,0.32)' },
   toggleLabel: { fontSize: 10, color: '#e4e4e8', maxWidth: 64, textAlign: 'center' },
   footnote: { marginTop: 14, fontSize: 11, color: '#77777e', textAlign: 'center', paddingHorizontal: 16 },
+  reasonCard: { alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', borderRadius: 16, padding: 14, gap: 8, marginTop: 2 },
+  reasonTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  reasonDot: { width: 8, height: 8, borderRadius: 4 },
+  reasonTag: { fontSize: 10, letterSpacing: 1.2, color: '#b9b9c0' },
+  reasonTagUrgent: { color: '#fca5a5' },
+  reasonLine: { fontSize: 15, fontWeight: '600', color: '#f4f4f5', lineHeight: 20 },
+  reasonDetail: { fontSize: 12, color: '#b9b9c0', lineHeight: 17 },
+  reasonChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  reasonChip: { fontSize: 10, color: '#c9c9d0', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
+  reasonActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  reasonBtn: { backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 },
+  reasonBtnText: { fontSize: 12, color: '#f4f4f5', fontWeight: '500' },
+  reasonBtnPrimary: { backgroundColor: '#f4f4f5', borderRadius: 999, paddingHorizontal: 15, paddingVertical: 8 },
+  reasonBtnPrimaryText: { fontSize: 12, color: '#101014', fontWeight: '600' },
 });

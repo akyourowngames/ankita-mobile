@@ -8,7 +8,10 @@ export { expoProjectId, validateTap } from './pushPayload.ts';
 
 async function announce(os: Notifications, platform: string) {
   os.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }) });
-  if (platform === 'android') await os.setNotificationChannelAsync('ankita-computer', { name: 'Computer agent updates', importance: os.AndroidImportance.DEFAULT });
+  if (platform === 'android') {
+    await os.setNotificationChannelAsync('ankita-computer', { name: 'Computer agent updates', importance: os.AndroidImportance.DEFAULT });
+    await os.setNotificationChannelAsync('ankita-cards', { name: 'Quiet updates', importance: os.AndroidImportance.DEFAULT, showBadge: false });
+  }
 }
 
 async function granted(os: Notifications) {
@@ -57,6 +60,7 @@ export async function attachDesktopPushTaps(open: (sessionId: string) => void, l
     const target = validateTap(response.notification.request.content.data);
     if (!target || seen.has(response.notification.request.identifier)) return;
     seen.add(response.notification.request.identifier);
+    if (target.kind === 'card') { if (target.sessionId) open(target.sessionId); return; } // Quiet cards open their thread.
     if (target.kind !== 'call') open(target.sessionId); // A call rings from the live call poll, not a session open.
     os.clearLastNotificationResponse?.();
   };

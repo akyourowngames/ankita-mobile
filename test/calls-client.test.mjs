@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callAccept, callCurrent, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage } from '../src/assistant/calls.ts';
+import { callAccept, callAct, callCurrent, callFrame, callReasons, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage } from '../src/assistant/calls.ts';
 
 const LINK = { enabled: true, baseUrl: 'https://192.168.1.10:8443', fingerprint: 'AA:BB', pairedAt: '2026-12-10' };
 const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
@@ -72,4 +72,40 @@ test('stream messages are only accepted as JPEG frame pushes', () => {
   assert.equal(readCallFrameMessage('not json'), null);
   assert.equal(readCallFrameMessage(JSON.stringify({ t: 'state', jpeg: b64 })), null, 'other message kinds are ignored');
   assert.equal(readCallFrameMessage(JSON.stringify({ t: 'frame', jpeg: b64 + 'x'.repeat(409600) })), null, 'oversized frames are dropped');
+});
+
+test('a ringing call carries a bounded reason card and target window', async () => {
+  const { transport } = transportFor(() => ({ call: { id: 'call-12345678', phase: 'ringing', threadName: 'Chief', message: 'x', source: 'camera', videoReady: false,
+    target: 'Build log',
+    reason: { id: 'reason-1', reason: 'Build failed on main', detail: 'd'.repeat(500), urgency: 'urgent', delivery: 'ring',
+      chips: [{ kind: 'job', text: 'Nightly build' }, { kind: 'x', text: 'y'.repeat(80) }, { kind: 'z', text: 'one' }, { kind: 'w', text: 'two' }, { kind: 'v', text: 'three' }],
+      actions: ['approve', 'snooze', 'bogus'] } } }));
+  const state = await callCurrent(LINK, 'k', transport, new AbortController().signal);
+  const reason = state.call.reason;
+  assert.equal(reason.urgency, 'urgent');
+  assert.equal(reason.detail.length, 240);
+  assert.equal(reason.chips.length, 4);
+  assert.equal(reason.chips[1].text.length, 40);
+  assert.deepEqual(reason.actions, ['approve', 'snooze']);
+  assert.equal(state.call.target, 'Build log');
+  const broken = transportFor(() => ({ call: { id: 'call-12345678', phase: 'ringing', reason: { id: 'bad id', reason: 'x' } } }));
+  assert.equal((await callCurrent(LINK, 'k', broken.transport, new AbortController().signal)).call.reason, null);
+});
+
+test('reason actions post to the paired root and listings are bounded', async () => {
+  const { calls, transport } = transportFor(url => url.endsWith('/calls/act') ? { status: 'resolved' } : {
+    reasons: [{ id: 'reason-1', reason: 'Build failed', urgency: 'normal', actions: ['decline'] }],
+    state: { presence: 'away', quietHours: '22:00-07:00', spent: { normal: 1, urgent: 0 }, caps: { normal: 3, urgent: 3 }, held: 2, rulesEnabled: 1, mode: 'auto' },
+    proposals: [{}, {}, {}],
+  });
+  const signal = new AbortController().signal;
+  assert.equal((await callAct(LINK, 'k', transport, signal, 'reason-1', 'approve')).status, 'resolved');
+  assert.deepEqual(calls[0].body, { reasonId: 'reason-1', action: 'approve' });
+  assert.equal(calls[0].url.endsWith('/calls/act'), true);
+  const listing = await callReasons(LINK, 'k', transport, signal);
+  assert.equal(listing.reasons.length, 1);
+  assert.equal(listing.state?.presence, 'away');
+  assert.equal(listing.state?.held, 2);
+  assert.equal(listing.proposals, 3);
+  await assert.rejects(callAct(LINK, 'k', transport, signal, 'bad id', 'approve'), /no longer current/);
 });

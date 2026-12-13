@@ -8,7 +8,8 @@ import { companionFetch } from '../api/transport';
 import { startPinnedStream } from '../api/pinnedFetch';
 import { getKey } from '../storage/persistence';
 import { ASSISTANT_SECRET_IDS } from '../assistant/config';
-import { callAccept, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage, type DesktopCall } from '../assistant/calls';
+import { callAccept, callAct, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage, type DesktopCall } from '../assistant/calls';
+import { useComposerDraft } from './ComposerDrafts';
 import { CallLiveScreen, CallRingScreen, callSelfViewStyle } from './call/CallViews';
 
 const RINGTONE = require('../../assets/sounds/ringtone.mp3');
@@ -46,6 +47,7 @@ export function CallProvider() {
   const [call, setCall] = useState<DesktopCall | null>(null);
   const [frame, setFrame] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [video, setVideo] = useState(true), [share, setShare] = useState(false);
+  const [actBusy, setActBusy] = useState(false);
   const [muted, setMuted] = useState(false), [audioState, setAudioState] = useState<'off' | 'connecting' | 'live' | 'unavailable'>('off');
   const [shareError, setShareError] = useState('');
   const audio = useRef<{ pc: any; stream: any; timer: ReturnType<typeof setInterval>; mic: any } | null>(null);
@@ -55,6 +57,7 @@ export function CallProvider() {
   const desktop = app.state.assistant.desktop;
   const paired = Boolean(desktop?.baseUrl && desktop?.fingerprint);
   const ringing = call?.phase === 'ringing';
+  const [, setDraft] = useComposerDraft('computer', call?.threadId ?? null);
 
   const key = useCallback(() => getKey(ASSISTANT_SECRET_IDS.desktop), []);
   const refresh = useCallback(async () => {
@@ -237,7 +240,25 @@ export function CallProvider() {
     }
     setShareError(''); setShare(true);
   };
-  const decline = () => call?.id && void act(token => callDecline(desktop, token, companionFetch, new AbortController().signal, call.id!));
+  const actReason = async (action: string) => {
+    if (!call?.id || !call.reason || actBusy) return;
+    setActBusy(true);
+    try {
+      const token = await key();
+      if (token) await callAct(desktop, token, companionFetch, new AbortController().signal, call.reason.id, action as 'approve' | 'decline' | 'snooze' | 'text');
+      if (action === 'text' && call.threadId) {
+        setDraft(`What did you want to call about? (${call.reason.reason})`);
+        app.openComputerSession(call.threadId);
+      }
+      await refresh();
+    } catch { await refresh(); }
+    finally { setActBusy(false); }
+  };
+  const decline = () => {
+    if (!call?.id) return;
+    if (call.reason) { void actReason('decline'); return; }
+    void act(token => callDecline(desktop, token, companionFetch, new AbortController().signal, call.id!));
+  };
   const accept = () => call?.id && void act(token => callAccept(desktop, token, companionFetch, new AbortController().signal, call.id!));
   const hangUp = () => call?.id && void act(token => callEnd(desktop, token, companionFetch, new AbortController().signal, call.id!));
   const swapSource = () => call?.id && void act(token => callSource(desktop, token, companionFetch, new AbortController().signal, call.id!, call.source === 'screen' ? 'camera' : 'screen'));
@@ -253,7 +274,7 @@ export function CallProvider() {
 
   return <Modal visible transparent={false} animationType="fade" onRequestClose={ringing ? decline : hangUp}>
     {ringing
-      ? <CallRingScreen call={call} busy={busy} onAccept={accept} onDecline={decline} />
+      ? <CallRingScreen call={call} busy={busy} onAccept={accept} onDecline={decline} onAct={action => void actReason(action)} actBusy={actBusy} />
       : <CallLiveScreen
         call={call} frame={frame} video={video} muted={muted} share={share} shareError={shareError}
         audioState={audioState} statusLine={statusLine} remoteError={Boolean(remoteNote)}
