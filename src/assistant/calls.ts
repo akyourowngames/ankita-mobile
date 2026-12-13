@@ -33,6 +33,7 @@ const PROPOSALS = 10;
 const REASON_KINDS = ['silent', 'normal', 'urgent'];
 const text = (value: unknown) => typeof value === 'string' ? value : '';
 const isoText = (value: unknown) => Number.isFinite(Date.parse(String(value))) ? new Date(String(value)).toISOString() : '';
+const AUDIO_STATE_CHARS = 140; // Characters: matches the desktop's cap on the call audio line.
 const phase = (value: unknown): DesktopCall['phase'] => value === 'ringing' || value === 'active' ? value : 'idle';
 const source = (value: unknown): DesktopCall['source'] => value === 'screen' ? 'screen' : 'camera';
 const number = (value: unknown) => Number.isFinite(value) ? Number(value) : 0;
@@ -136,12 +137,15 @@ export async function callSignal(connection: Link, key: string, transport: typeo
   if (JSON.stringify(body).length > SIGNAL_BYTES) throw new Error('That signal is too large.');
   await companionRequest(connection.baseUrl, key, transport, '/calls/signal', 'POST', signal, body);
 }
-export async function callSignals(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, after = 0): Promise<{ signals: CallSignal[]; cursor: number }> {
+export type CallAudioInfo = { state: string; level: number; gate: number };
+export async function callSignals(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal, after = 0): Promise<{ signals: CallSignal[]; cursor: number; audio: CallAudioInfo | null }> {
   const data = await companionRequest(connection.baseUrl, key, transport, `/calls/signal?after=${Number.isSafeInteger(after) && after > 0 ? after : 0}`, 'GET', signal);
   const list = Array.isArray(data?.signals) ? data.signals : [];
+  const audio = data?.audio && typeof data.audio === 'object' ? data.audio as Record<string, unknown> : null;
   return { cursor: Number.isSafeInteger(data?.cursor) ? Number(data.cursor) : after,
     signals: list.map((item: any) => ({ n: Number(item?.n) || 0, kind: item?.kind === 'answer' ? 'answer' as const : 'ice' as const,
-      payload: item?.payload && typeof item.payload === 'object' ? item.payload as CallSignal['payload'] : {} })).filter((item: any) => item.n > 0) };
+      payload: item?.payload && typeof item.payload === 'object' ? item.payload as CallSignal['payload'] : {} })).filter((item: any) => item.n > 0),
+    audio: audio ? { state: text(audio.state).slice(0, AUDIO_STATE_CHARS), level: number(audio.level), gate: number(audio.gate) } : null };
 }
 
 export async function callReasons(connection: Link, key: string, transport: typeof fetch, signal: AbortSignal): Promise<DesktopReasonList> {

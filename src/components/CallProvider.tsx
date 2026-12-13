@@ -49,6 +49,7 @@ export function CallProvider() {
   const [busy, setBusy] = useState(false), [video, setVideo] = useState(true), [share, setShare] = useState(false);
   const [actBusy, setActBusy] = useState(false);
   const [muted, setMuted] = useState(false), [audioState, setAudioState] = useState<'off' | 'connecting' | 'live' | 'unavailable'>('off');
+  const [mic, setMic] = useState<{ level: number; gate: number; stage: string }>({ level: 0, gate: 0, stage: '' });
   const [shareError, setShareError] = useState('');
   const audio = useRef<{ pc: any; stream: any; timer: ReturnType<typeof setInterval>; mic: any } | null>(null);
   const pendingLink = useRef<{ id: string; action: 'answer' | 'decline'; at: number } | null>(null);
@@ -162,6 +163,7 @@ export function CallProvider() {
     try { nativeCall?.stopCallService?.(); } catch {}
     setMuted(false);
     setAudioState('off');
+    setMic({ level: 0, gate: 0, stage: '' });
   }, []);
 
   useEffect(() => {
@@ -195,6 +197,10 @@ export function CallProvider() {
             const token = await key(); if (!token) return;
             const data = await callSignals(desktop, token, companionFetch, controller.signal, cursor);
             cursor = data.cursor;
+            if (data.audio) {
+              const { level, gate, state } = data.audio;
+              setMic(current => current.level === level && current.gate === gate && current.stage === state ? current : { level, gate, stage: state });
+            }
             for (const item of data.signals) {
               if (item.kind === 'answer' && item.payload.sdp) await pc.setRemoteDescription({ type: 'answer', sdp: item.payload.sdp });
               else if (item.kind === 'ice' && item.payload.candidate) await pc.addIceCandidate(item.payload.candidate).catch(() => {});
@@ -294,9 +300,11 @@ export function CallProvider() {
 
   if (!call) return null;
   const remoteNote = call.audio?.startsWith('error') ? call.audio.replace(/^error:\s*/, '').slice(0, 140) : '';
+  const liveStage = mic.stage === 'thinking' ? 'Heard you — thinking…'
+    : mic.stage === 'speaking' ? 'Ankita is speaking…' : 'Live audio · speak normally';
   const statusLine = remoteNote ? `Computer audio: ${remoteNote}`
     : ringing ? (call.message || 'Calling you through your computer.')
-      : audioState === 'live' ? 'Live audio · speak normally'
+      : audioState === 'live' ? liveStage
         : audioState === 'connecting' ? 'Connecting audio…'
           : audioState === 'unavailable' ? 'Audio unavailable · video only'
             : call.source === 'screen' ? 'Sharing the computer screen' : 'Sharing the computer camera';
@@ -307,6 +315,7 @@ export function CallProvider() {
       : <CallLiveScreen
         call={call} frame={frame} video={video} muted={muted} share={share} shareError={shareError}
         audioState={audioState} statusLine={statusLine} remoteError={Boolean(remoteNote)}
+        level={mic.level} gate={mic.gate}
         selfView={share ? <CameraView ref={camera} style={callSelfViewStyle} facing="back" /> : null}
         onEnd={hangUp} onMute={toggleMute} onToggleVideo={() => setVideo(value => !value)}
         onSource={swapSource} onToggleShare={() => void toggleShare()} />}

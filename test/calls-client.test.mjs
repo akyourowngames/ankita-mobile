@@ -58,6 +58,13 @@ test('signaling posts offer and ICE, and reads answers with a cursor', async () 
   const data = await callSignals(LINK, 'k', transport, signal, 4);
   assert.equal(data.cursor, 6);
   assert.deepEqual(data.signals.map(item => item.kind), ['answer', 'ice']);
+  assert.equal(data.audio, null, 'an older desktop without audio telemetry still parses');
+});
+
+test('the signal poll carries the live mic level and stage', async () => {
+  const { transport } = transportFor(() => ({ signals: [], cursor: 9, audio: { state: 'listening', level: 412.6, gate: 300, extra: 'ignored' } }));
+  const data = await callSignals(LINK, 'k', transport, new AbortController().signal, 9);
+  assert.deepEqual(data.audio, { state: 'listening', level: 412.6, gate: 300 });
 });
 
 test('the live stream rides the paired root and rejects stale ids', () => {

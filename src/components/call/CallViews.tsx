@@ -13,8 +13,11 @@ const URGENCY_TAG = { silent: 'WHEN YOU CAN', normal: 'NEEDS YOU', urgent: 'URGE
 type LiveProps = {
   call: DesktopCall; frame: string | null; video: boolean; muted: boolean; share: boolean; shareError: string;
   audioState: 'off' | 'connecting' | 'live' | 'unavailable'; statusLine: string; remoteError: boolean; selfView: ReactNode;
+  level: number; gate: number;
   onEnd: () => void; onMute: () => void; onToggleVideo: () => void; onSource: () => void; onToggleShare: () => void;
 };
+/** How full the mic meter shows: 100% means the voice already clears the desktop's gate. */
+const meterPercent = (level: number, gate: number, muted: boolean) => muted || !(gate > 0) ? 0 : Math.min(100, Math.round((level / gate) * 100));
 
 /** The incoming-call surface. Pure props so it can be rendered and screenshot-verified. */
 export function CallRingScreen({ call, busy, onAccept, onDecline, onAct, actBusy = false }: RingProps) {
@@ -53,8 +56,9 @@ export function CallRingScreen({ call, busy, onAccept, onDecline, onAct, actBusy
 }
 
 /** The active-call surface: video edge to edge, safe-area overlays, wrapping controls. */
-export function CallLiveScreen({ call, frame, video, muted, share, shareError, audioState, statusLine, remoteError, selfView,
+export function CallLiveScreen({ call, frame, video, muted, share, shareError, audioState, statusLine, remoteError, selfView, level, gate,
   onEnd, onMute, onToggleVideo, onSource, onToggleShare }: LiveProps) {
+  const meter = meterPercent(level, gate, muted);
   return <View style={styles.callScreen}>
     {video && frame
       ? <Image style={StyleSheet.absoluteFill} resizeMode="cover" source={{ uri: frame }} />
@@ -68,6 +72,10 @@ export function CallLiveScreen({ call, frame, video, muted, share, shareError, a
         <View style={styles.topCopy}>
           <Text numberOfLines={1} style={styles.callName}>{call.threadName || 'Ankita'}</Text>
           <Text numberOfLines={2} style={[styles.topStatus, remoteError && styles.warn]}>{statusLine}</Text>
+          {audioState === 'live' && gate > 0 && <View style={styles.meter} accessibilityRole="progressbar" accessibilityLabel="Microphone level"
+            accessibilityValue={{ min: 0, max: 100, now: meter }}>
+            <View style={[styles.meterFill, { width: `${meter}%` }, meter >= 100 && styles.meterFull]} />
+          </View>}
         </View>
         {video && <View style={styles.livePill}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>}
       </View>
@@ -123,6 +131,9 @@ const styles = StyleSheet.create({
   callName: { fontSize: 20, fontWeight: '600', color: '#f4f4f5' },
   topStatus: { fontSize: 12, color: '#c9c9d0', marginTop: 2 },
   warn: { color: '#fca5a5' },
+  meter: { width: 118, height: 4, borderRadius: 2, marginTop: 7, backgroundColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
+  meterFill: { height: '100%', borderRadius: 2, backgroundColor: '#c3aee6' },
+  meterFull: { backgroundColor: '#ddd0f2' },
   livePill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.5)',
     paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, marginTop: 2 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#f87171' },
