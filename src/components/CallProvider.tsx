@@ -8,7 +8,7 @@ import { companionFetch } from '../api/transport';
 import { startPinnedStream } from '../api/pinnedFetch';
 import { getKey } from '../storage/persistence';
 import { ASSISTANT_SECRET_IDS } from '../assistant/config';
-import { callAccept, callAct, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage, type DesktopCall } from '../assistant/calls';
+import { callAccept, callAct, callCurrent, callDecline, callEnd, callFrame, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage, ringOptions, type DesktopCall } from '../assistant/calls';
 import { useComposerDraft } from './ComposerDrafts';
 import { CallLiveScreen, CallRingScreen, callSelfViewStyle } from './call/CallViews';
 
@@ -20,7 +20,7 @@ const CALL_LINK = 'chiefcall://call/';
 const VIBRATION = [0, 600, 400, 600];
 
 type CallModule = {
-  showIncomingCall(callId: string, caller: string, message: string): string;
+  showIncomingCall(callId: string, caller: string, message: string, options?: string): string;
   cancelIncomingCall(callId: string): boolean;
   startCallService?: (caller: string) => boolean;
   stopCallService?: () => boolean;
@@ -89,10 +89,11 @@ export function CallProvider() {
     if (!ringing) { return () => { try { ringtone.pause(); Vibration.cancel(); } catch {} }; }
     const id = call?.id;
     if (nativeCall && id) {
-      const shown = nativeCall.showIncomingCall(id, call.threadName || 'Ankita', call.message || '');
+      const ring = JSON.stringify(ringOptions(call.reason, AppState.currentState === 'active'));
+      const shown = nativeCall.showIncomingCall(id, call.threadName || 'Ankita', call.message || '', ring);
       if (shown === 'permission-required') {
         void import('expo-notifications').then(os => os.requestPermissionsAsync()).then(() => {
-          if (id) nativeCall.showIncomingCall(id, call.threadName || 'Ankita', call.message || '');
+          if (id) nativeCall.showIncomingCall(id, call.threadName || 'Ankita', call.message || '', ring);
         }).catch(() => {});
       }
     }

@@ -146,3 +146,9 @@ export async function callAct(connection: Link, key: string, transport: typeof f
   const data = await companionRequest(connection.baseUrl, key, transport, '/calls/act', 'POST', signal, { reasonId, action });
   return { status: text(data?.status) || 'resolved' };
 }
+
+/** Native ring flags: urgency picks the channel; a foreground app plays the JS ringtone instead. */
+export function ringOptions(reason: DesktopCallReason | null | undefined, appActive: boolean) {
+  const urgency = reason?.urgency === 'urgent' ? 'urgent' : 'normal';
+  return { urgency, silent: appActive === true };
+}

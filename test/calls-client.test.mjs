@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callAccept, callAct, callCurrent, callFrame, callReasons, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage } from '../src/assistant/calls.ts';
+import { callAccept, callAct, callCurrent, callFrame, callReasons, callSee, callSignal, callSignals, callSource, callStreamUrl, readCallFrameMessage, ringOptions } from '../src/assistant/calls.ts';
 
 const LINK = { enabled: true, baseUrl: 'https://192.168.1.10:8443', fingerprint: 'AA:BB', pairedAt: '2026-12-10' };
 const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
@@ -108,4 +108,10 @@ test('reason actions post to the paired root and listings are bounded', async ()
   assert.equal(listing.state?.held, 2);
   assert.equal(listing.proposals, 3);
   await assert.rejects(callAct(LINK, 'k', transport, signal, 'bad id', 'approve'), /no longer current/);
+});
+
+test('ring options map urgency and mute the native sound in the foreground', () => {
+  assert.deepEqual(ringOptions({ urgency: 'urgent' }, false), { urgency: 'urgent', silent: false });
+  assert.deepEqual(ringOptions({ urgency: 'silent' }, true), { urgency: 'normal', silent: true });
+  assert.deepEqual(ringOptions(undefined, false), { urgency: 'normal', silent: false });
 });

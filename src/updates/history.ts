@@ -4,6 +4,12 @@ import { compareVersions } from './releases.ts';
 export type ReleaseHighlight = { title: string; detail: string; destination?: 'providers' | 'privacy' | 'work' | 'updates' | 'assistant' | 'tasks' };
 export type ReleaseNotes = { version: string; title: string; highlights: ReleaseHighlight[] };
 export const RELEASE_HISTORY: ReleaseNotes[] = [
+  { version: '2.5.0', title: 'Calls that say why', highlights: [
+    { title: 'The reason comes first', detail: 'Before you answer, the ring screen says why Ankita is calling, how urgent it is, and which project or task it is about. Approve, snooze fifteen minutes or ask for text without picking up.', destination: 'updates' },
+    { title: 'She can call for real reasons', detail: 'Allow rules for a failing nightly job, a finished background task, an approval that blocks work, a watched status page or a revision time you choose. Three normal and three urgent rings a day, quiet hours, and never while you are at the laptop.', destination: 'updates' },
+    { title: 'Urgent is loud, normal is polite', detail: 'Urgent calls use the alarm stream and repeat once, asking once for Do-Not-Disturb access. Normal calls ring once. Silent reasons arrive as quiet cards grouped together.', destination: 'updates' },
+    { title: 'One honest line afterwards', detail: 'After a connected reason call, a short factual summary is saved to memory: what it was about, how long you spoke and how the reason ended.', destination: 'updates' },
+  ] },
   { version: '2.4.0', title: 'Calls you can watch live', highlights: [
     { title: 'Real live video', detail: 'The computer now streams its camera as you speak — about 12 frames a second over the paired connection — instead of sending the phone one still image at a time.', destination: 'updates' },
     { title: 'A call card on the island', detail: 'While a call rings or runs, the desktop island shows what the phone sees, the phone’s own camera when shared, the audio state and the two buttons the moment needs.', destination: 'updates' },

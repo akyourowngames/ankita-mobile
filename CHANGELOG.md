@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0 — Calls that say why
+
+- Reason cards before answering: why Ankita is calling, how urgent it is, the project or task, and Approve / Snooze 15m / Text me without picking up.
+- Ankita can start calls for rules you allow: a scheduled job failing, finishing or needing approval, a background task, a watched web page, or a time you choose. Three normal and three urgent rings a day, quiet hours, cooldowns, and silence while you are at the laptop.
+- Urgent calls ring on the alarm stream, repeat once, and ask once for Do-Not-Disturb access; when Android withholds full-screen they fall back to a heads-up.
+- Screen-share reasons can open a named window, with a whole-screen fallback.
+- A short factual line about a connected reason call is saved to memory.
 ## 2.4.0 — Watch the computer live, and a call card on the island
 
 - Calls now push live video: the desktop sends frames as they are captured (about 12 fps) over the paired, certificate-pinned connection instead of the phone polling snapshots.
