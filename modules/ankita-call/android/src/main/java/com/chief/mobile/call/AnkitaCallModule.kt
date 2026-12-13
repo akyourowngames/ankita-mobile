@@ -31,7 +31,7 @@ internal const val MAX_RING_ATTEMPTS = 2 // One repeat after the first ring, nev
 private const val URGENT_REPEAT_MS = 120_000L
 private const val PREFS = "ankita-call"
 private const val PREF_DND_GRANTED = "dndGranted"
-private const val VIBRATION_PATTERN = longArrayOf(0, 600, 400, 600)
+private val VIBRATION_PATTERN = longArrayOf(0, 600, 400, 600)
 
 /**
  * True call-style ringing: a high-importance channel with the bundled ringtone,
@@ -170,7 +170,7 @@ object CallRingNotifier {
 
   private fun scheduleRepeat(context: Context, callId: String, caller: String, message: String, attempts: Int) {
     val manager = alarm(context) ?: return
-    val pending = repeatIntent(context, callId, caller, message, attempts, PendingIntent.FLAG_UPDATE_CURRENT)
+    val pending = repeatIntent(context, callId, caller, message, attempts, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
     val at = System.currentTimeMillis() + URGENT_REPEAT_MS
     if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) {
       manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
