@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.6.0 — Hear your voice on the line
 
-- The live call shows a small mic meter under the status line, fed by the desktop's speech gate, and the status switches to "Heard you — thinking…" and "Ankita is speaking…" so you can see your voice arriving. Needs the matching desktop build; older desktops simply do not show the meter.
+- The live call shows a small mic meter under the status line, fed by the desktop's speech gate, and the status switches to "Heard you — thinking…" and "Ankita is speaking…" so you can see your voice arriving. Pairs with desktop 2.9.0, where quiet voices actually reach Ankita on a call; older desktops simply do not show the meter.
 
 ## 2.5.1 — Reasons you can act on
 

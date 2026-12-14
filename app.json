@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ankita",
     "slug": "chief-mobile",
-    "version": "2.5.1",
+    "version": "2.6.0",
     "orientation": "portrait",
     "scheme": "chief",
     "extra": {
@@ -16,12 +16,12 @@
     },
     "android": {
       "package": "com.chief.mobile",
-      "versionCode": 13,
+      "versionCode": 14,
       "softwareKeyboardLayoutMode": "resize"
     },
     "ios": {
       "bundleIdentifier": "com.chief.mobile",
-      "buildNumber": "13",
+      "buildNumber": "14",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false
